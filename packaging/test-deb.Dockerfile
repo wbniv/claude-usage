@@ -5,7 +5,7 @@
 #
 # Rebuild trigger: packaging/control changes (Task's `sources:` field tracks it).
 #
-# BASE arg selects the Ubuntu version — CI matrix exercises 24.04 + 25.10 so
+# BASE arg selects the Ubuntu version — local release checks exercise 24.04 + 26.04 so
 # systemd/dependency drift between releases is caught at release time.
 ARG BASE=ubuntu:24.04
 FROM ${BASE}

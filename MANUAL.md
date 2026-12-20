@@ -406,6 +406,27 @@ The extension currently requires loading unpacked. To publish to the Chrome Web 
 
 ---
 
+## Publishing a release from Linux
+
+Use a clean checkout of `main` with Git push access, an authenticated GitHub CLI
+(`gh`), Docker, Task, Node.js, Python 3 with pytest, Cairo and Pillow, Debian
+packaging tools, rsync, zip and unzip.
+
+1. Run `task bump` and commit the package and browser manifest versions.
+2. Run `task release`. This runs the test suite, increments and commits the
+   GNOME extension version, and builds the Debian package and Chrome ZIP
+   from the release commit.
+3. The task installs the package on Ubuntu 24.04 and 26.04 in Docker,
+   checks that the server caches a sample reading, and verifies removal.
+   It then pushes the branch and tag together and uploads both files to
+   GitHub Releases. Local copies remain in `dist/`.
+
+If publication stops after the GNOME commit, run `task release-resume` from
+that commit. It repeats the checks without incrementing the version again.
+The container starts Python directly. Use `packaging/test-deb-live.sh` on
+a disposable systemd host with the package installed to test the user unit.
+That script creates a user and requires root.
+
 ## Testing the GNOME extension
 
 Run `task test` for the full suite or `task lint-gnome` for the extension's
@@ -418,6 +439,8 @@ downloads Ubuntu 26.04 and extracts the library from its GNOME Shell package.
 Docker caches the build and runs the check with networking disabled.
 A missing API name or an unavailable Docker daemon fails the container check.
 
+Run `task check-gnome-version` to compare the latest Ubuntu GNOME Shell
+major version with the extension metadata. This is a manual check.
 For metadata, schema and GJS import checks, run `task test-gnome`.
 Verifying that the indicator appears in the panel still requires a GNOME session.
 

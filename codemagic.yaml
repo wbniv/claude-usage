@@ -1,10 +1,9 @@
 # Codemagic CI — macOS test runner for the menu-bar port.
 #
 # Why Codemagic: it provides real Mac runners, which cover the port's
-# [verify][live] gap that Linux + GitHub Actions cannot — building the .app with
+# [verify][live] gap that Linux cannot — building the .app with
 # py2app, resolving PyObjC, and exercising the bundle/logic on actual macOS.
-# The Linux-side suite stays on GitHub Actions (.github/workflows/release.yml);
-# this complements it, it doesn't replace it.
+# The Linux suite runs locally during task release.
 #
 # ── One-time setup (the single unavoidable manual step) ──────────────────────
 # 1. Sign in at https://codemagic.io and add the repo (github.com/wbniv/claude-usage).
@@ -27,7 +26,7 @@ workflows:
           include: true
           source: true
     environment:
-      node: 24                        # Node 24 everywhere (matches release.yml)
+      node: 24
       vars:
         # Runner Pythons are single-arch, so build native arm64 here; the
         # release build (build-app.sh default) targets universal2 on a Mac with
