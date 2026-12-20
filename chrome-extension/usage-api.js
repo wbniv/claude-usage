@@ -3,13 +3,9 @@
 // from DOM-scraping to the JSON API (GET /api/organizations/{org}/usage) needs
 // no downstream changes.
 //
-// Loaded into the extension background as a CLASSIC script (Firefox:
-// background.scripts; Chrome SW: importScripts) — its top-level functions become
-// globals that background.js calls. Tested via vm (see test/usage-api.test.js),
-// so there's no ES-module export and no scraper.js-style inline duplication.
-//
-// API buckets -> the exact label STRING consumers match on (case-insensitive
-// substring: "session"/"current", "all", "opus", "sonnet"):
+// Experimental mapper, tested via vm. The live extension reads labeled
+// rows in background.js. Verify any new API keys against a real response
+// before using this mapper for model-specific limits.
 var USAGE_BUCKETS = [
   { key: 'five_hour',        label: 'Current session' },
   { key: 'seven_day',        label: 'All models' },

@@ -206,6 +206,8 @@ rm -rf "$SERVER_DIR/usage-server.py" "$SERVER_DIR/generate-icon.py" "$SERVER_DIR
 mkdir -p "$SERVER_DIR"
 cp "$REPO_DIR/server/usage-server.py" "$SERVER_DIR/"
 cp "$REPO_DIR/server/generate-icon.py" "$SERVER_DIR/"
+# The KDE install has no GNOME extension directory to load the dock star from.
+cp "$REPO_DIR/desktop/gnome/icons/claude-64.png" "$SERVER_DIR/"
 cp "$REPO_DIR/server/tooltip.py" "$SERVER_DIR/"
 cp "$REPO_DIR/server/schema_defaults.py" "$SERVER_DIR/"
 # usage_core.py — shared pacing/color/tier math imported by generate-icon.py

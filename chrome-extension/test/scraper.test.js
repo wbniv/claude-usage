@@ -200,12 +200,12 @@ describe('doScrape — Section 1 (Plan usage limits)', () => {
   });
 
   it('sets reset to null when no reset line precedes pct', () => {
-    // Need label at i-2 and non-reset at i-1 so the meter isn't filtered.
     const text = makePageText({
       section1: ['Claude.ai All models', 'Claude.ai Sonnet', '50% used'],
     });
     const { meters } = doScrape(text);
     assert.equal(meters.length, 1);
+    assert.equal(meters[0].label, 'Claude.ai Sonnet');
     assert.equal(meters[0].reset, null);
   });
 
@@ -414,5 +414,30 @@ describe('doScrape — _parse_failure', () => {
     const { meters, _parse_failure } = doScrape(text, true);
     assert.ok(meters.length > 0);
     assert.equal(_parse_failure, undefined);
+  });
+});
+
+describe('Plan-specific weekly limits', () => {
+  it('keeps each reported model and its own reset without requiring a session', () => {
+    const {plan, meters} = doScrape(makePageText({plan: 'Ultra', section1: [
+      'Weekly limits', 'All models', 'Resets Fri 5:00 PM', '41% used',
+      'Fable models', '26 % used', 'Sonnet only', 'No usage yet', '0% used',
+      'Another model', 'Resets Sat 4:00 PM', '7% used',
+    ]}));
+    assert.equal(plan, 'Ultra');
+    assert.deepEqual(meters, [
+      {label: 'All models', pct: 41, reset: 'Resets Fri 5:00 PM'},
+      {label: 'Fable models', pct: 26, reset: null},
+      {label: 'Sonnet only', pct: 0, reset: null},
+      {label: 'Another model', pct: 7, reset: 'Resets Sat 4:00 PM'},
+    ]);
+  });
+
+  it('does not infer a model limit from plan, credits or a stray percentage', () => {
+    const {meters} = doScrape(makePageText({plan: 'Pro', section1: [
+      'Weekly limits', 'All models', '41% used', '30% used',
+      'Usage credits', 'Fable', '23% used',
+    ]}));
+    assert.deepEqual(meters, [{label: 'All models', pct: 41, reset: null}]);
   });
 });

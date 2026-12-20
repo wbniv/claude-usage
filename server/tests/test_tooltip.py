@@ -127,14 +127,13 @@ def test_format_tooltip_with_meters():
     assert 'all 4%' in out
 
 
-def test_format_tooltip_skips_zero_sonnet():
-    """Sonnet at 0% is hidden everywhere; tooltip should follow suit."""
+def test_format_tooltip_shows_zero_sonnet():
     meters = [
         {'label': 'Current session', 'pct': 9},
         {'label': 'Sonnet only', 'pct': 0},
     ]
     out = _t.format_tooltip(meters)
-    assert 'sonnet' not in out
+    assert 'sonnet 0%' in out
 
 
 def test_format_tooltip_shows_nonzero_sonnet():
@@ -170,3 +169,16 @@ def test_unrecognised_warning_is_one_shot(capsys):
     _t.format_tooltip(meters)
     second = capsys.readouterr().err
     assert 'no recognisable meter labels' not in second
+
+
+def test_model_limits_remain_separate_from_all_models_and_credits():
+    meters = [
+        {'label': 'All models', 'pct': 34},
+        {'label': 'Claude.ai Sonnet', 'pct': 0},
+        {'label': 'Claude Fable 5.2 models', 'pct': 23, 'reset': 'Resets in 15 min'},
+        {'label': 'Opus only', 'pct': 6},
+        {'label': 'Fable credits', 'pct': 50},
+    ]
+    assert _t.format_tooltip(meters) == (
+        'Claude Usage   ✴   all 34%   |   fable 5.2 23% ⏱0:15   |   sonnet 0%   |   opus 6%')
+    assert _t.model_meters(meters[:1]) == []

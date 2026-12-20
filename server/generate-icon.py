@@ -8,7 +8,7 @@ from PIL import Image, ImageOps
 # deprecated the top-level alias. getattr fallback keeps older Pillow happy.
 RESAMPLE = getattr(Image, 'Resampling', Image).LANCZOS
 
-from tooltip import update_desktop  # parse_reset, format_tooltip used via update_desktop
+from tooltip import model_meters, update_desktop
 
 _CACHE_HOME  = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
 _DATA_HOME   = Path(os.environ.get('XDG_DATA_HOME')  or Path.home() / '.local' / 'share')
@@ -38,10 +38,12 @@ def icon_path_for(size):
 
 ICON_OUT = icon_path_for(128)  # back-compat alias; main() emits all sizes
 
-# Icon ships with the GNOME extension; check user-install path first, then system path.
+# Source installs on KDE have no GNOME extension. Keep the base image
+# separate from the generated hicolor icons so arcs never accumulate.
 _EXT_REL = Path('gnome-shell/extensions/claude-usage@indri.studio/icons/claude-64.png')
 BASE_ICON = next(
     (p for p in [
+        Path(__file__).with_name('claude-64.png'),
         _DATA_HOME / _EXT_REL,
         Path('/usr/share') / _EXT_REL,
     ] if p.exists()),
@@ -49,7 +51,7 @@ BASE_ICON = next(
 )
 if BASE_ICON is None:
     raise FileNotFoundError(
-        "Base icon not found: checked ~/.local/share and /usr/share")
+        "Base icon missing from server and GNOME extension directories")
 
 SCALE  = 4
 ICON   = 44 * SCALE
@@ -244,7 +246,7 @@ def draw_ring(cr, cx, cy, radius, thick, pct, color, track=True,
 
     if over_pacing:
         # Fill is past the elapsed boundary but the caller asked for
-        # color-invariant rendering (Sonnet ring: blue stays blue per the
+        # color-invariant rendering (Model ring: blue stays blue per the
         # wont-fix BUG-5 design rule). No tick — the tick would land
         # inside the filled portion and read as visual noise.
         return
@@ -265,9 +267,9 @@ def draw_ring(cr, cx, cy, radius, thick, pct, color, track=True,
 # elapsed_fraction, viz_colors → moved to usage_core (imported above).
 
 
-def _render(all_pct, sonnet_pct, cfg, draw_rings=True, tier='normal',
-            all_pacing=None, sonnet_pacing=None,
-            all_elapsed=None, sonnet_elapsed=None):
+def _render(all_pct, model_pct, cfg, draw_rings=True, tier='normal',
+            all_pacing=None, model_pacing=None,
+            all_elapsed=None, model_elapsed=None):
     """Cairo + PIL pipeline; returns the rendered PIL Image at CANVAS px.
     No I/O. Callers resize and save."""
     cx = cy = CANVAS // 2
@@ -309,7 +311,7 @@ def _render(all_pct, sonnet_pct, cfg, draw_rings=True, tier='normal',
             # ring respects the same critical color as the normal pacing ring.
             red = hex_to_rgba(cfg['weekly_color_red'])
             draw_ring(cr, cx, cy, R_OUTER, THICK_OUTER, max(all_pct, 100), red)
-            draw_ring(cr, cx, cy, R_INNER, THICK_INNER, max(sonnet_pct, 100), red)
+            draw_ring(cr, cx, cy, R_INNER, THICK_INNER, max(model_pct, 100), red)
         else:
             # Pacing-viz port (post-pass-21): all_pct is now RAW pct, not
             # paced. The arc fills to raw, the color is tier-driven via
@@ -324,14 +326,14 @@ def _render(all_pct, sonnet_pct, cfg, draw_rings=True, tier='normal',
             else:
                 draw_ring(cr, cx, cy, R_OUTER, THICK_OUTER, all_pct, on_pace,
                           elapsed_frac=all_elapsed, over_pace_color=over_pace)
-            if sonnet_pct > 0:
-                # Sonnet ring intentionally uses fixed blue (wont-fix BUG-5).
+            if model_pct > 0:
+                # Model ring intentionally uses fixed blue (wont-fix BUG-5).
                 # Pass elapsed_frac to get the tick when under-pace, but no
                 # over_pace_color — draw_ring will show single-color when
                 # over (the tick disappears, blue stays blue).
-                draw_ring(cr, cx, cy, R_INNER, THICK_INNER, sonnet_pct,
+                draw_ring(cr, cx, cy, R_INNER, THICK_INNER, model_pct,
                           hex_to_rgba(cfg['sonnet_color']),
-                          elapsed_frac=sonnet_elapsed)
+                          elapsed_frac=model_elapsed)
 
     surface.flush()
     img = Image.frombytes('RGBA', (CANVAS, CANVAS),
@@ -345,10 +347,10 @@ def _render(all_pct, sonnet_pct, cfg, draw_rings=True, tier='normal',
     return img
 
 
-def generate(all_pct, sonnet_pct, cfg, dest, draw_rings=True, tier='normal'):
+def generate(all_pct, model_pct, cfg, dest, draw_rings=True, tier='normal'):
     """Render and save to a single dest at 128×128. Kept for --baseline mode
     and for any external callers that pass an arbitrary path."""
-    img = _render(all_pct, sonnet_pct, cfg, draw_rings, tier)
+    img = _render(all_pct, model_pct, cfg, draw_rings, tier)
     img.resize((128, 128), RESAMPLE).save(dest)
 
 
@@ -445,22 +447,23 @@ def main(tier_override=None):
     find_meter = lambda kw: next(
         (m for m in meters if kw in (m.get('label') or '').lower()), None)
     all_m    = find_meter('all')
-    sonnet_m = find_meter('sonnet')
+    models = model_meters(meters)
+    model_name, model_m = models[0] if models else ('none', None)
     # Pacing-viz port (post-pass-21): arc fill = RAW pct (0..100); color and
     # over-pace split decision = pacing; tick/two-tone position = elapsed_frac.
     all_raw     = (all_m or {}).get('pct') or 0
-    sonnet_raw  = (sonnet_m or {}).get('pct') or 0
+    model_raw  = (model_m or {}).get('pct') or 0
     all_pacing  = pacing_pct(all_m,    period_lens)
-    sonnet_pacing = pacing_pct(sonnet_m, period_lens)
+    model_pacing = pacing_pct(model_m, period_lens)
     all_elapsed    = elapsed_fraction(all_m,    period_lens)
-    sonnet_elapsed = elapsed_fraction(sonnet_m, period_lens)
+    model_elapsed = elapsed_fraction(model_m, period_lens)
     tier = tier_override or derive_tier(data)
-    img = _render(all_raw, sonnet_raw, cfg, tier=tier,
-                  all_pacing=all_pacing, sonnet_pacing=sonnet_pacing,
-                  all_elapsed=all_elapsed, sonnet_elapsed=sonnet_elapsed)
+    img = _render(all_raw, model_raw, cfg, tier=tier,
+                  all_pacing=all_pacing, model_pacing=model_pacing,
+                  all_elapsed=all_elapsed, model_elapsed=model_elapsed)
     _atomic_write_multisize(img)
     update_desktop(meters, scrape_ts=data.get('_timestamp'))
-    print(f'Icon: All={all_raw}%/{all_pacing:.0f}p Sonnet={sonnet_raw}%/{sonnet_pacing:.0f}p '
+    print(f'Icon: All={all_raw}%/{all_pacing:.0f}p Inner={model_name} {model_raw}%/{model_pacing:.0f}p '
           f'tier={tier} sizes={ICON_SIZES}', flush=True)
 
 if __name__ == '__main__':

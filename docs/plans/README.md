@@ -67,6 +67,7 @@ rows on commit.*
 | [macOS Port](2026-06-18-macos-port.md) | Port claude-usage to macOS as a PyObjC menu-bar app polling the existing JSON cache from browser extension. | [`d27506d`](https://github.com/wbniv/claude-usage/commit/d27506d), [`e1e400b`](https://github.com/wbniv/claude-usage/commit/e1e400b), [`4a82813`](https://github.com/wbniv/claude-usage/commit/4a82813), [`c8e5d89`](https://github.com/wbniv/claude-usage/commit/c8e5d89) | Platform |
 | [macOS Preferences Window](2026-06-19-macos-prefs-window.md) | Add native PyObjC preferences window with NSColorWell and NSStepper to edit config.json on macOS. | [`c8e5d89`](https://github.com/wbniv/claude-usage/commit/c8e5d89) | Feature |
 | [Plan: Fix the outage status row so it's truly clickable (and ship it)](2026-06-23-clickable-outage-status-row-fix.md) | Fix outage status row to render the link arrow and open status.claude.com during Anthropic outages. | [`f6a0871`](https://github.com/wbniv/claude-usage/commit/f6a0871) | Fix |
+| [Report the model limits present on this account](2026-12-20-model-limits.md) | Show reported Fable and other model limits without assuming Sonnet is available. | Working tree | Fix |
 
 ---
 

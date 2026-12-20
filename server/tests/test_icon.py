@@ -209,3 +209,20 @@ def test_hex_to_rgba_without_hash(g):
 def test_hex_to_rgba_mixed_case(g):
     r, _, _, _ = g.hex_to_rgba('#FfAa00')
     assert abs(r - 1.0) < 1e-6
+
+
+def test_dock_follows_reported_model_meters(g, tmp_path, monkeypatch):
+    cache = tmp_path / 'usage.json'
+    monkeypatch.setattr(g, 'CACHE_JSON', cache)
+    monkeypatch.setattr(g, 'load_config', lambda: {})
+    monkeypatch.setattr(g, '_atomic_write_multisize', lambda img: None)
+    monkeypatch.setattr(g, 'update_desktop', lambda *a, **kw: None)
+    rings = []
+    monkeypatch.setattr(g, '_render', lambda outer, inner, *a, **kw: rings.append((outer, inner)))
+    meters = [{'label': 'All models', 'pct': 46}, {'label': 'Opus', 'pct': 9},
+              {'label': 'Sonnet only', 'pct': 15}, {'label': 'Fable only', 'pct': 27}]
+    for size in (4, 4, 3, 2, 1):
+        cache.write_text(json.dumps({'meters': meters[:size]}))
+        g.main()
+        meters[-1]['pct'] = 0
+    assert rings == [(46, 27), (46, 0), (46, 15), (46, 9), (46, 0)]

@@ -16,7 +16,7 @@
     </key>
     <key name="sonnet-color" type="s">
       <default>'#4dbfff'</default>
-      <summary>Dock inner (Sonnet) ring color</summary>
+      <summary>Dock inner model ring color</summary>
     </key>
     <key name="popup-color-normal" type="s">
       <default>'#2a9a2a'</default>

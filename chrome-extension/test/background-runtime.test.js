@@ -176,3 +176,24 @@ describe('background.js — scrape edge cases (DIFF-2, DIFF-3)', () => {
       'the failed scrape tab (id 1) is cleaned up in the finally');
   });
 });
+
+it('the injected scraper reads Fable and All models independently', async () => {
+  const {context} = makeContext();
+  context.document = {
+    body: {innerText: [
+      'Max', 'Plan usage limits', 'Current session', 'Resets in 20 min', '10% used',
+      'Weekly limits', 'All models', '32% used', 'Fable', 'Resets Fri 5:00 PM', '46% used',
+    ].join('\n')},
+    querySelector: () => null,
+  };
+  let reading;
+  context.chrome.scripting.executeScript = async ({func}) => {
+    reading = await func();
+    return [{result: reading}];
+  };
+  await context.scrapeAndPost(1);
+  assert.deepEqual(Array.from(reading.meters, m => [m.label, m.pct, m.reset]), [
+    ['Current session', 10, 'Resets in 20 min'], ['All models', 32, null],
+    ['Fable', 46, 'Resets Fri 5:00 PM'],
+  ]);
+});

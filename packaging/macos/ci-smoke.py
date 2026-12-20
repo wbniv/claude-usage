@@ -47,7 +47,7 @@ check('fmt_countdown(90)', A.fmt_countdown(90), '⏱1:30')
 check('fmt_countdown(1500)', A.fmt_countdown(1500), '⏱1d 1h')
 check('live_remaining rm=100 @10min', A.live_remaining({'reset_minutes': 100}, now - 600), 90)
 check('live_remaining bool→None', A.live_remaining({'reset_minutes': True}, now), None)
-check('is_selectable Sonnet 0%→False', A.is_selectable({'label': 'Sonnet', 'pct': 0}), False)
+check('is_selectable Sonnet 0%→True', A.is_selectable({'label': 'Sonnet', 'pct': 0}), True)
 check('is_selectable All 5%→True', A.is_selectable({'label': 'All models', 'pct': 5}), True)
 
 meters = [{'label': 'Sonnet', 'pct': 0}, {'label': 'All models', 'pct': 5}]

@@ -8,7 +8,7 @@ The Claude Usage Tracker browser extension (Chrome or Firefox) reads your Claude
 
 The data collected is:
 
-- Usage percentages for each meter (All models, Sonnet only, etc.)
+- Usage percentages for each meter (All models, Fable when included, etc.)
 - Meter reset times
 - Your Claude plan name (e.g. "Max", "Pro")
 

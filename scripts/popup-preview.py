@@ -97,24 +97,15 @@ def read_gsettings():
 
 # ── rendering: popup ────────────────────────────────────────────────────────
 
-def is_sonnet_hidden(m):
-    """Mirror extension.js's `visibleMeters` filter — Sonnet rows with 0%
-    are hidden from the popup. (Search extension.js for `visibleMeters`
-    rather than a line number; refs to line numbers drift on every edit.)"""
-    label = (m.get('label') or '').lower()
-    return 'sonnet' in label and (m.get('pct') or 0) == 0
-
-
 def get_primary(meters, cfg):
     """Mirror extension.js _getPrimary: explicit panelMetric → 'all' label → first selectable."""
     label = cfg.get('panelMetric') or ''
     if label:
-        found = next((m for m in meters if m.get('label') == label and not is_sonnet_hidden(m)), None)
+        found = next((m for m in meters if m.get('label') == label), None)
         if found:
             return found
     return (
-        next((m for m in meters if re.search(r'all', m.get('label') or '', re.I) and not is_sonnet_hidden(m)), None)
-        or next((m for m in meters if not is_sonnet_hidden(m)), None)
+        next((m for m in meters if re.search(r'all', m.get('label') or '', re.I)), None)
         or (meters[0] if meters else None)
     )
 
@@ -256,7 +247,7 @@ def render_meter_row(m, cfg, primary, period_lens, anchor_ts, label_w):
 
 def render_popup(cache, cfg):
     meters = cache.get('meters') or []
-    visible = [m for m in meters if not is_sonnet_hidden(m)]
+    visible = meters
     if not visible:
         return '<div class="popup">No meters</div>'
     label_w = max(len(m.get('label') or '') for m in visible)
@@ -324,9 +315,6 @@ def _panel_icon_data_uri(broken=False):
 def render_panel_label(cache, cfg):
     """The little label that lives in the GNOME top bar."""
     meters = cache.get('meters') or []
-    # PP-1 (pass-26): was an inline reimplementation that skipped the
-    # is_sonnet_hidden filter. Call get_primary so the panel-label preview
-    # matches the real panel's primary-meter selection logic exactly.
     primary = get_primary(meters, cfg)
     if not primary:
         return '<span class="panel-preview">no data</span>'
@@ -371,7 +359,6 @@ def render_debug(cache, cfg):
             tier_cls, tier = 'tier-warn', 'warning'
         else:
             tier_cls, tier = 'tier-ok', 'normal'
-        visible = '✗ hidden (Sonnet 0%)' if is_sonnet_hidden(m) else '✓'
         rows.append(
             f'<tr class="{tier_cls}">'
             f'<td>{html.escape(label)}</td>'
@@ -382,14 +369,13 @@ def render_debug(cache, cfg):
             f'<td>{f"{floor:.0f}" if floor is not None else "—"}</td>'
             f'<td>{pacing:.1f}</td>'
             f'<td>{tier}</td>'
-            f'<td>{visible}</td>'
             f'</tr>'
         )
 
     rows_html = ''.join(rows)
     return f'''
 <table class="debug">
-  <tr><th>label</th><th>pct</th><th>rm</th><th>period</th><th>elapsed</th><th>floor</th><th>pacing</th><th>tier</th><th>popup-visible</th></tr>
+  <tr><th>label</th><th>pct</th><th>rm</th><th>period</th><th>elapsed</th><th>floor</th><th>pacing</th><th>tier</th></tr>
   {rows_html}
 </table>
 '''

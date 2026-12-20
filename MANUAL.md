@@ -12,7 +12,9 @@ Shows your Claude.ai weekly usage percentage in the GNOME or KDE Plasma panel an
 
 The icon is the static Anthropic star logo. The percentage label is color-coded: green below the warning threshold · amber at or above it · red at or above the critical threshold (defaults: 70 / 90, applied to current pacing — see *Color semantics* under Configuration). On the *broken* tier the icon itself swaps to a red-tinted variant.
 
-**Scroll** on the panel label to cycle the displayed metric through every eligible meter — Current session, All models, Sonnet only, Claude Design, the daily routine-run counter, Extra usage if active. The popup's `✴` marker tracks which one is currently in the panel. (Sonnet at 0 % is skipped so the panel doesn't show "0 %" for a meter the popup also hides.)
+**Scroll** on the panel label to cycle through the meters reported in [Settings → Usage](https://claude.ai/settings/usage). The popup’s ✴ marks the selected meter. A reported 0% stays selectable. Missing limits have no row.
+
+**Weekly limits** vary by account. [Anthropic’s usage guide](https://support.claude.com/en/articles/9797557-usage-limit-best-practices) lists All models and a separate Fable meter on eligible plans. [Included Fable usage](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan) also draws on the shared weekly limit, so never add those percentages. Sonnet or another model appears separately only when Claude reports it. The screenshots show one possible account. Verified Ultra accounts can also omit Current session.
 
 **Click** the panel label to open the popup:
 
@@ -29,13 +31,13 @@ With extra usage enabled on your account, a second section appears:
 <img src="docs/dock-icon-2rings-mockup.png" width="96">
 
 - **Outer ring** — All models weekly usage (green → amber → red)
-- **Inner ring** — Sonnet only weekly usage (blue by default); hidden entirely when Sonnet usage is 0%
+- **Inner ring** — Fable if present, then Sonnet, then the first recognized Opus or Haiku meter. The default is blue. A zero reading draws no arc and keeps that model selected for the ring.
 
 **Hover** the dock icon to see a one-line summary tooltip:
 
 <img src="docs/tooltip-screenshot.png" width="495">
 
-Reset times show a countdown (`⏱h:mm`) when less than 12 h away, or a day + time otherwise. Sonnet is omitted from the tooltip when its usage is 0%.
+Reset times show a countdown (`⏱h:mm`) when less than 12 h away, or a day + time otherwise. The tooltip names each recognized model and includes zero readings.
 
 The icon regenerates automatically on each data fetch.
 
@@ -309,7 +311,7 @@ gsettings reset org.indri.claude-usage popup-color-normal  # restore default
 | `weekly-color-green` | ${\color{#8cff8c}■}$ `#8cff8c` | Dock outer ring · below warning threshold |
 | `weekly-color-amber` | ${\color{#ffe033}■}$ `#ffe033` | Dock outer ring · ≥ warning threshold |
 | `weekly-color-red` | ${\color{#ff5933}■}$ `#ff5933` | Dock outer ring · ≥ critical threshold |
-| `sonnet-color` | ${\color{#4dbfff}■}$ `#4dbfff` | Dock inner ring (hidden when Sonnet usage is 0%) |
+| `sonnet-color` | ${\color{#4dbfff}■}$ `#4dbfff` | Dock model ring (including Fable) |
 | `popup-color-normal` | ${\color{#2a9a2a}■}$ `#2a9a2a` | Popup text · below warning threshold |
 | `popup-color-warning` | ${\color{#d07000}■}$ `#d07000` | Popup text · ≥ warning threshold |
 | `popup-color-critical` | ${\color{#e03030}■}$ `#e03030` | Popup text · ≥ critical threshold |

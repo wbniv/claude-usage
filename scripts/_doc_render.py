@@ -170,7 +170,7 @@ def production_popup(cache, cfg, *, pp, extra_sub_row_for=None):
     `$X spent · $Y balance` sub-row directly under the corresponding meter."""
     import html
     meters = cache['meters']
-    visible = [m for m in meters if not pp.is_sonnet_hidden(m)]
+    visible = meters
     label_w = max(len(m.get('label') or '') for m in visible)
     anchor_ts = cache['_timestamp']
     primary = pp.get_primary(meters, cfg)

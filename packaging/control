@@ -8,7 +8,7 @@ Description: Claude.ai usage indicator for GNOME and KDE Plasma
  Shows Claude.ai weekly usage percentage in the GNOME or KDE Plasma panel
  and dock.
  .
- Features a two-ring dock icon (All models outer ring, Sonnet only inner
+ Features a two-ring dock icon (All models outer ring, model limit inner
  ring), a color-coded panel label with scroll-wheel toggle between metrics,
  and user-configurable ring colors via the native preferences UI on either
  desktop (GNOME extension prefs or KDE plasmoid config).

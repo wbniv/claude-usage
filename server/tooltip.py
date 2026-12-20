@@ -90,24 +90,45 @@ def parse_reset(reset, reset_minutes=None, anchor_ts=None):
 _unrecognised_warned = False
 
 
+# Only recognized model labels go into the launcher name. The popup
+# independently renders every reported row, including new model families.
+_MODEL = re.compile(
+    r'^(?:claude(?:\.ai)?\s+)?(fable|sonnet|opus|haiku)(?:\s+\d+(?:\.\d+)*)?(?:\s+(?:only|models?))?$',
+    re.I,
+)
+
+
+def model_meters(meters):
+    """Return (display name, reading) pairs in stable inner-ring priority."""
+    rows = []
+    for meter in meters:
+        label = ' '.join((meter.get('label') or '').split())
+        match = _MODEL.fullmatch(label)
+        if match and meter.get('pct') is not None:
+            family = match.group(1).lower()
+            name = re.sub(r'\s+(only|models?)$', '', label[match.start(1):].lower())
+            rows.append((family, name, meter))
+    priority = {'fable': 0, 'sonnet': 1}
+    rows.sort(key=lambda row: priority.get(row[0], 2))
+    return [(name, meter) for _, name, meter in rows]
+
+
 def format_tooltip(meters, anchor_ts=None):
     find = lambda kw: next((m for m in meters if kw in (m.get('label') or '').lower()), None)
     current = find('session') or find('current')
-    all_m   = find('all')
-    sonnet  = find('sonnet')
+    all_m = find('all')
+    models = model_meters(meters)
     global _unrecognised_warned
-    if meters and not (current or all_m) and not _unrecognised_warned:
+    if meters and not (current or all_m or models) and not _unrecognised_warned:
         print("warning: no recognisable meter labels found; tooltip may be empty "
               "(suppressing further occurrences this session)",
               file=sys.stderr, flush=True)
         _unrecognised_warned = True
     parts = []
-    for key, meter in [('current', current), ('all', all_m), ('sonnet', sonnet)]:
+    for key, meter in [('current', current), ('all', all_m), *models]:
         if not meter:
             continue
         pct = meter.get('pct', 0)
-        if key == 'sonnet' and pct == 0:
-            continue
         part = f"{key} {pct}%"
         reset_info = parse_reset(
             meter.get('reset'),

@@ -117,18 +117,8 @@ def reset_hint(meter, ts):
 
 
 def is_selectable(m):
-    """Eligible to be the panel metric. Mirrors extension.js _isSelectable:
-    structural eligibility minus the Sonnet-0% hide rule."""
-    label = (m.get('label') or '').lower()
-    if 'sonnet' in label and (m.get('pct') or 0) == 0:
-        return False
     return m.get('pct') is not None or (
         m.get('count') is not None and m.get('total') is not None and (m.get('total') or 0) > 0)
-
-
-def visible_meters(meters):
-    return [m for m in meters
-            if not ('sonnet' in (m.get('label') or '').lower() and (m.get('pct') or 0) == 0)]
 
 
 def get_primary(meters, selected_label):
@@ -390,7 +380,7 @@ class ClaudeUsageController(NSObject):
 
         ts = d.get('_timestamp')
         font = self._popupFont(cfg)
-        vis = visible_meters(meters)
+        vis = meters
         max_label = max((len(m.get('label') or '') for m in vis), default=0)
         max_col2 = max([4] + [
             len(f"{m['count']}/{m['total']}" if m.get('count') is not None and m.get('total') is not None

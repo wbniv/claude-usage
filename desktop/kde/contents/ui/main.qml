@@ -75,13 +75,14 @@ PlasmoidItem {
     ].join("")
     on_ConfigSnapshotChanged: writeConfigJson()
 
-    // Derive index from saved panelMetric name, or use 0
+    // Keep selection across reordering. Prefer the shared week if a model disappears.
     function resolveActiveMeter() {
         if (!usageData || !usageData.meters || usageData.meters.length === 0) return
         const saved = Plasmoid.configuration.panelMetric
-        if (!saved) { activeMeterIndex = 0; return }
-        const idx = usageData.meters.findIndex(m => m.label === saved)
-        activeMeterIndex = idx >= 0 ? idx : 0
+        const meters = usageData.meters
+        const idx = saved ? meters.findIndex(m => m.label === saved) : -1
+        const weekly = meters.findIndex(m => /\ball models\b/i.test(m.label))
+        activeMeterIndex = idx >= 0 ? idx : Math.max(0, weekly)
     }
 
     function currentMeter() {

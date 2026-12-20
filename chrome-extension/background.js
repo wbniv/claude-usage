@@ -433,7 +433,7 @@ async function scrapeAndPost(tabId) {
         // and matches what doScrape actually reads. Using textContent here
         // could resolve hydration against hidden React placeholder text while
         // doScrape then returns zero meters from the still-empty rendered DOM.
-        return /\d+%\s*used/i.test(document.body.innerText);
+        return /\d+\s*%\s*used/i.test(document.body.innerText);
       }
 
       function doScrape() {
@@ -445,7 +445,7 @@ async function scrapeAndPost(tabId) {
         // Plan label (e.g. "Max (5x)", "Pro", "Free", "Team").
         // Anchor on full-line equality so banners like "Pro tip:" don't hijack the field.
         for (const line of lines) {
-          const pm = line.match(/^(?:Plan:\s*)?(Max(?:\s*\([^)]+\))?|Pro|Free|Team)$/);
+          const pm = line.match(/^(?:Plan:\s*)?((?:Max|Ultra)(?:\s*\([^)]+\))?|Pro|Free|Team|Enterprise)$/);
           if (pm && line.length < 40) { plan = pm[1]; break; }
         }
 
@@ -456,12 +456,21 @@ async function scrapeAndPost(tabId) {
         const planRange = [planStart >= 0 ? planStart + 1 : 0, planEnd >= 0 ? planEnd : lines.length];
 
         for (let i = planRange[0]; i < planRange[1]; i++) {
-          const pctMatch = lines[i].match(/^(\d+)%\s*used$/i);
+          const pctMatch = lines[i].match(/^(\d+)\s*%\s*used$/i);
           if (!pctMatch) continue;
           const pct   = Math.min(100, Math.max(0, parseInt(pctMatch[1], 10)));
-          const reset = i >= 1 && /[Rr]esets?/.test(lines[i - 1]) ? lines[i - 1] : null;
-          const label = i >= 2 ? lines[i - 2] : null;
-          if (!label || /^(Weekly limits|Plan usage limits|Learn more)/i.test(label)) continue;
+          // A model may have its own reset, share the weekly reset, or
+          // have no reset yet. Never borrow the preceding meter's text.
+          const prev = lines[i - 1] || '';
+          const reset = /^resets?\b/i.test(prev) ? prev : null;
+          const hint = /^(?:starts? when|not started|no usage yet)\b/i.test(prev);
+          const index = i - (reset || hint ? 2 : 1);
+          if (index < planRange[0]) continue;
+          const label = lines[index];
+          // Without the plan heading require an explicit row boundary.
+          if (planStart < 0 && !reset && !hint) continue;
+          if (!label || label.length > 128 ||
+              /^(?:Weekly limits|Plan usage limits|Learn more|Resets?\b|\d+\s*%\s*used)/i.test(label)) continue;
           meters.push({pct, label, reset});
         }
 
@@ -494,7 +503,7 @@ async function scrapeAndPost(tabId) {
             if (/^Last updated:/.test(lines[i])) break;
             const spentMatch = lines[i].match(/^(\$[\d,.]+)\s*spent$/i);
             if (spentMatch) { spent = spentMatch[1]; continue; }
-            const pctMatch = lines[i].match(/^(\d+)%\s*used$/i);
+            const pctMatch = lines[i].match(/^(\d+)\s*%\s*used$/i);
             if (pctMatch) {
               pct   = Math.min(100, Math.max(0, parseInt(pctMatch[1], 10)));
               reset = i >= 1 && /[Rr]esets?/.test(lines[i - 1]) ? lines[i - 1] : null;

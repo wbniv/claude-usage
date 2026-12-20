@@ -281,7 +281,7 @@ class ClaudeIndicator extends PanelMenu.Button {
             const dir = event.get_scroll_direction();
             if (!((dir === Clutter.ScrollDirection.UP || dir === Clutter.ScrollDirection.DOWN) && this._data))
                 return Clutter.EVENT_PROPAGATE;
-            const eligible = (this._data.meters || []).filter(m => this._isSelectable(m));
+            const eligible = (this._data.meters || []).filter(m => this._isEligible(m));
             // S-1 (pass-17): if there's nothing to cycle, don't swallow the
             // event — let it propagate so other consumers (future Shell
             // scroll semantics, coexisting extensions) aren't blocked.
@@ -519,11 +519,6 @@ class ClaudeIndicator extends PanelMenu.Button {
         const panelColor = panelPacing >= tCrit ? panelCrit : panelPacing >= tWarn ? panelWarn : panelNorm;
         // If any meter is critical (even a non-primary one), force label red so
         // the user gets a signal even when watching a different metric.
-        // L-8 (pass-17): scans the UNFILTERED list intentionally — we want a
-        // crit signal from popup-hidden meters too (e.g. a Sonnet meter with
-        // non-zero pct that's pacing > tCrit). Today Sonnet-0% rows yield
-        // pacingPct=0 (short-circuit at line 88), so the visibility-filter
-        // case is functionally inert; the intent is to alarm on anything.
         const anyCrit = d.meters.some(m => pacingPct(m, periodLens) >= tCrit);
         const labelColor = anyCrit ? panelCrit : panelColor;
         // Countdown: any meter at 100% shows ⏱<time-to-reset> for the soonest resetter.
@@ -697,9 +692,7 @@ class ClaudeIndicator extends PanelMenu.Button {
         const style     = `font-family: ${popupFont}; font-size: ${popupSize}px;`;
         const meterOpacity = tier === 'broken' ? 80 : tier === 'stale' ? 140 : 255;
 
-        const visibleMeters = d.meters.filter(m =>
-            !(m.label?.toLowerCase().includes('sonnet') && (m.pct ?? 0) === 0));
-        const rows = formatRows(visibleMeters, barWidth, d._timestamp);
+        const rows = formatRows(d.meters, barWidth, d._timestamp);
 
         // UX-1 (pass-26): skip removeAll() + rebuild when the popup is open
         // and data hasn't changed. Without this, every 30 s tick destroyed
@@ -709,7 +702,7 @@ class ClaudeIndicator extends PanelMenu.Button {
             ts: d._timestamp, tier, barWidth, popupSize, rawFont,
             popupNorm, popupWarn, popupCrit, tWarn, tCrit,
             primary: primary?.label ?? '',
-            meterKey: visibleMeters.map(m =>
+            meterKey: d.meters.map(m =>
                 // EXT-3 (pass-29): include count/total/spent/balance so a held-open
                 // popup refreshes a count/extra row that changes while pct rounds
                 // to the same value (e.g. 100/201 → 100/200, both 50%).
@@ -798,18 +791,10 @@ class ClaudeIndicator extends PanelMenu.Button {
                (m.count !== undefined && m.total !== undefined && m.total > 0);
     }
 
-    // _isSelectable: which meters can be the panel's primary metric. Layers
-    // the Sonnet-0% popup-hide rule on top of structural eligibility so the
-    // panel doesn't show "0%" for a meter the popup has filtered out.
-    _isSelectable(m) {
-        if (m.label?.toLowerCase().includes('sonnet') && (m.pct ?? 0) === 0) return false;
-        return this._isEligible(m);
-    }
-
     _getPrimary(meters) {
         const label = this._settings.get_string('panel-metric');
         if (label) {
-            const found = meters.find(m => m.label === label && this._isSelectable(m));
+            const found = meters.find(m => m.label === label && this._isEligible(m));
             if (found) return found;
             // Defer the clear via idle_add — GSettings dispatches the 'changed'
             // signal synchronously inside set_string(), which would re-enter
@@ -836,8 +821,8 @@ class ClaudeIndicator extends PanelMenu.Button {
                 });
             }
         }
-        return meters.find(m => /all/i.test(m.label ?? '') && this._isSelectable(m))
-            || meters.find(m => this._isSelectable(m))
+        return meters.find(m => /all/i.test(m.label ?? '') && this._isEligible(m))
+            || meters.find(m => this._isEligible(m))
             || meters[0]
             || null;
     }

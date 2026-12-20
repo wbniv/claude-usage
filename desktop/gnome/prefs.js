@@ -174,7 +174,7 @@ export default class ClaudeUsagePreferences extends ExtensionPreferences {
             'Outer ring · at or above warning threshold', true);
         addColorRow(dockGroup, settings, 'weekly-color-red',   'Weekly — high',
             'Outer ring · at or above critical threshold', true);
-        addColorRow(dockGroup, settings, 'sonnet-color',       'Sonnet ring',
+        addColorRow(dockGroup, settings, 'sonnet-color',       'Model ring',
             'Inner ring', true);
 
         // ── Popup Colors ─────────────────────────────────────────────────────

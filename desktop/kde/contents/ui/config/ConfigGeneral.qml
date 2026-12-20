@@ -47,7 +47,7 @@ KCM.SimpleKCM {
         ColorField { id: weeklyGreen;  Kirigami.FormData.label: "Weekly — low:" }
         ColorField { id: weeklyAmber;  Kirigami.FormData.label: "Weekly — mid:" }
         ColorField { id: weeklyRed;    Kirigami.FormData.label: "Weekly — high:" }
-        ColorField { id: sonnetColor;  Kirigami.FormData.label: "Sonnet ring:" }
+        ColorField { id: sonnetColor;  Kirigami.FormData.label: "Model ring:" }
 
         Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Popup Colors" }
         ColorField { id: popupNormal;   Kirigami.FormData.label: "Normal:" }
