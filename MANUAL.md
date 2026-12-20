@@ -125,9 +125,25 @@ Same wire-up as Option B, with no clone step. The bootstrap fetches the latest r
 curl -fsSL https://apt.indri.studio/install-claude-usage.sh | bash -s -- --uninstall
 ```
 
-> **Pick one install method.** Running the `.deb` and source/curl installs simultaneously creates a systemd unit conflict: `install.sh` registers a user-level `claude-usage-fetch.service` that takes precedence over the system-level unit from the `.deb`, so one service silently never runs. If switching methods, uninstall the old one first (see [Uninstall](#uninstall)).
+### Option D — Claude Code plugin
 
-### Both paths — complete setup
+Run these commands in Claude Code from your KDE Plasma 6 or GNOME Shell session.
+You'll need Git, rsync, Python 3 and a running systemd user session.
+
+```text
+/plugin marketplace add wbniv/biohack-claude
+/plugin install install-claude-usage@biohack-claude
+/install-claude-usage:install-claude-usage
+```
+
+The plugin detects your desktop, runs the source installer and verifies the
+service and desktop integration. After verification it removes itself.
+On KDE, choose **Add Widgets** from the panel menu and search for **Claude Usage**.
+On GNOME, the installer enables the extension and reports its state.
+
+> **Pick one install method.** The source, one-liner and plugin installers register a user service that overrides the system service from the Debian package. [Uninstall](#uninstall) the old installation before switching methods.
+
+### Complete setup for all install methods
 
 **Load the Chrome extension:**
 
@@ -136,6 +152,7 @@ curl -fsSL https://apt.indri.studio/install-claude-usage.sh | bash -s -- --unins
 3. Click **Load unpacked** → select:
    - Clone install (Option B): `chrome-extension/` inside the repo
    - One-liner install (Option C): `~/.local/share/claude-usage/chrome-extension/`
+   - Claude Code plugin (Option D) — select the directory printed by the installer.
    - .deb install (Option A): `/usr/share/claude-usage/chrome-extension/`
 
 Chromium-family browsers (Brave, Edge, Vivaldi) use the same steps.
@@ -239,7 +256,7 @@ brew install --cask wbniv/tap/claude-usage
 
 This installs `claude-usage.app` to `/Applications`, clears its quarantine flag, and loads a LaunchAgent (`studio.indri.claude-usage`) that starts the app at login and restarts it if it crashes. The app bundles the local data server and runs it in-process, so there's no separate service to manage — one agent covers what systemd + the GNOME extension do on Linux.
 
-Then **load the browser extension** exactly as on Linux (see *Both paths — complete setup* above): `chrome://extensions` → enable Developer mode → **Load unpacked** → the bundled `chrome-extension/` folder (inside the app at `claude-usage.app/Contents/Resources/`, or from a clone). Chrome/Brave/Edge/Vivaldi and Firefox behave identically to Linux.
+Then **load the browser extension** exactly as on Linux (see [browser setup](#complete-setup-for-all-install-methods) above): `chrome://extensions` → enable Developer mode → **Load unpacked** → the bundled `chrome-extension/` folder (inside the app at `claude-usage.app/Contents/Resources/`, or from a clone). Chrome/Brave/Edge/Vivaldi and Firefox behave identically to Linux.
 
 ### What you see
 
@@ -388,6 +405,21 @@ The extension currently requires loading unpacked. To publish to the Chrome Web 
 3. Upload the zip in the developer console
 
 ---
+
+## Testing the GNOME extension
+
+Run `task test` for the full suite or `task lint-gnome` for the extension's
+JavaScript syntax, API names and source checks. The API check reads the
+JavaScript embedded in the local GNOME Shell library. If the library is
+absent, as on many KDE systems, the task automatically uses Docker.
+
+Run `task lint-gnome-container` to use Docker on any host. The first build
+downloads Ubuntu 26.04 and extracts the library from its GNOME Shell package.
+Docker caches the build and runs the check with networking disabled.
+A missing API name or an unavailable Docker daemon fails the container check.
+
+For metadata, schema and GJS import checks, run `task test-gnome`.
+Verifying that the indicator appears in the panel still requires a GNOME session.
 
 ## Repo layout
 

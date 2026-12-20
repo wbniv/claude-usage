@@ -102,35 +102,25 @@ tasks:
           echo "lint-qml: skipped — host qmllint is < 6.5 (or absent) and docker is unavailable"
         fi
 
-  lint-gnome:
-    desc: "Static checks for desktop/gnome/extension.js: JS syntax + GNOME Shell API symbol verification against the installed libshell binary"
+  lint-gnome-container:
+    desc: Check GNOME Shell API symbols in the Ubuntu 26.04 package
     cmds:
+      - docker build -f packaging/lint-gnome.Dockerfile -t claude-usage-gnome-api:26.04 packaging
+      - docker run --rm --network none claude-usage-gnome-api:26.04
+
+  lint-gnome:
+    desc: Check GNOME extension syntax, Shell API symbols and source guards
+    cmds:
+      - node --check desktop/gnome/extension.js
       - |
-        node --check desktop/gnome/extension.js && echo "lint-gnome: syntax OK"
-      - |
-        set -euo pipefail
-        lib=$(ls /usr/lib/gnome-shell/libshell-*.so 2>/dev/null | head -1 || true)
-        if [ -z "$lib" ]; then
-          echo "lint-gnome: no libshell-*.so found — skipping API symbol checks"
-          exit 0
-        fi
-        tmp=$(mktemp)
-        trap 'rm -f "$tmp"' EXIT
-        LC_ALL=C strings "$lib" > "$tmp"
-        ok=true
-        check() {
-          if grep -qF "$1" "$tmp"; then
-            echo "lint-gnome: PRESENT  $1"
-          else
-            echo "lint-gnome: MISSING  $1" >&2
-            ok=false
+        set -eu
+        for lib in /usr/lib/gnome-shell/libshell-*.so; do
+          if [ -r "$lib" ]; then
+            exec bash packaging/lint-gnome-api.sh "$lib"
           fi
-        }
-        check 'getSystemSource'
-        check 'isTransient'
-        check 'addAction(label, callback)'
-        check 'launch_default_for_uri'
-        $ok && echo "lint-gnome: all API symbols verified"
+        done
+        echo "lint-gnome: no local libshell, checking Ubuntu 26.04 with Docker"
+        task lint-gnome-container
       - |
         set -euo pipefail
         # Source guards for fixes in extension.js (no unit-test harness exists —
