@@ -179,6 +179,7 @@ describe('background.js — scrape edge cases (DIFF-2, DIFF-3)', () => {
 
 it('the injected scraper reads Fable and All models independently', async () => {
   const {context} = makeContext();
+  context.location ??= new URL('https://claude.ai/settings/usage');
   context.document = {
     body: {innerText: [
       'Max', 'Plan usage limits', 'Current session', 'Resets in 20 min', '10% used',
@@ -187,8 +188,8 @@ it('the injected scraper reads Fable and All models independently', async () => 
     querySelector: () => null,
   };
   let reading;
-  context.chrome.scripting.executeScript = async ({func}) => {
-    reading = await func();
+  context.chrome.scripting.executeScript = async ({func, args}) => {
+    reading = await func(...args);
     return [{result: reading}];
   };
   await context.scrapeAndPost(1);
@@ -196,4 +197,30 @@ it('the injected scraper reads Fable and All models independently', async () => 
     ['Current session', 10, 'Resets in 20 min'], ['All models', 32, null],
     ['Fable', 46, 'Resets Fri 5:00 PM'],
   ]);
+});
+
+it('reads the Usage dialog after redirect, excluding the sidebar, reset offers and credits', async () => {
+  const {context} = makeContext();
+  assert.equal(context.usagePage('https://claude.ai/new#settings/usage'), true);
+  assert.equal(context.usagePage('https://claude.ai/new#settings/billing'), false);
+  assert.equal(context.usagePage('https://claude.ai/new'), false);
+  context.location = new URL('https://claude.ai/new#settings/usage');
+  context.location ??= new URL('https://claude.ai/settings/usage');
+  context.document = {
+    body: {innerText: ['Private conversation', 'Fable', '50%', 'Your usage', 'Max',
+      'Limit hit.', 'Current session', 'Paused until your week resets', '0%',
+      'This week', 'Resets Tuesday 1:00 PM', 'Now: day 6 of 7', '100%',
+      'Limit resets', 'Fable reset · 2', 'Reset for free', 'Usage credits', '0 credits'].join('\n')},
+    querySelector: () => null,
+  };
+  let reading;
+  context.chrome.scripting.executeScript = async ({func, args}) => {
+    reading = await func(...args);
+    return [{result: reading}];
+  };
+  await context.scrapeAndPost(1);
+  assert.deepEqual(Array.from(reading.meters, m => [m.label, m.pct, m.reset]), [
+    ['Current session', 0, null], ['All models', 100, 'Resets Tuesday 1:00 PM'],
+  ]);
+  assert.ok(context.parseResetMinutes('Resets Tuesday 1:00 PM') > 0);
 });

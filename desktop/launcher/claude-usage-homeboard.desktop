@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Usage — Connect Homeboard
+Comment=Pair a TV once and share usage automatically at login
+Exec="/usr/bin/claude-usage-homeboard" --setup
+Terminal=true
+Icon=claude-usage
+Categories=Utility;

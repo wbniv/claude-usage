@@ -92,3 +92,8 @@ No outbound network calls other than:
   return empty meters; the `_parse_failure: 'locale_or_layout'` signal
   surfaces this in `claude-usage-status`. Not a security issue, but
   affects diagnostic clarity.
+
+
+## Optional Homeboard sender
+
+On Linux this separate, opt-in user process has no listening port. It initiates TLS to a private IPv4 address on TCP 42769. Pair only on a trusted LAN. First use accepts the selected endpoint without independent verification, so an active network attacker could impersonate the display during setup. Later connections check the saved certificate before sending a 32-byte random credential or readings. A changed certificate requires explicit re-pairing. The TV accepts one sender during its invitation. The browser extension and loopback HTTP server have no new access. See [privacy](PRIVACY.md) for retention and revocation.

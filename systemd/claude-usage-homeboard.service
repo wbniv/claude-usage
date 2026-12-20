@@ -1,0 +1,16 @@
+[Unit]
+Description=Share Claude usage with the remembered Homeboard display
+After=claude-usage-fetch.service network.target
+ConditionPathExists=%h/.local/state/homeboard-tv/claude-display.json
+
+[Service]
+ExecStart=%h/.local/bin/claude-usage-homeboard
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=1 2
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=default.target

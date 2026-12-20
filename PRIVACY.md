@@ -1,6 +1,6 @@
 # Privacy Policy — Claude Usage Tracker
 
-**Last updated: 2026-05-18**
+**Last updated: 2026-12-20**
 
 ## What data is collected
 
@@ -14,9 +14,11 @@ The data collected is:
 
 ## Where data goes
 
-All data stays on your own machine. It is sent only to `http://127.0.0.1:<port>` — a local Python server running on your computer — and written under `~/.cache/claude-usage/`. The server picks the first free port in 7331-7340 and records its choice in `~/.cache/claude-usage/port`; the browser extension probes that range to discover it.
+The browser extension sends its data only to `http://127.0.0.1:<port>` — a local Python server running on your computer — and written under `~/.cache/claude-usage/`. The server picks the first free port in 7331-7340 and records its choice in `~/.cache/claude-usage/port`; the browser extension probes that range to discover it.
 
-**No data is transmitted to any remote server, third party, or the extension developer.**
+By default usage stays on this computer. Optional Homeboard sharing on Linux sends meter IDs, percentages or counts, totals, timing, pacing thresholds, failure count and service status to one chosen local display over TLS. It excludes identity, billing, plan, prompts and raw cache contents. Anyone viewing the screen can see usage. Login sharing continues across account changes until stopped.
+
+The sender stores the display address, certificate fingerprint and random credential at `~/.local/state/homeboard-tv/claude-display.json` (owner only). Run `claude-usage-homeboard --forget` and choose **Stop sharing** on the TV to remove the pairing. Do this before changing accounts or uninstalling.
 
 ## What is stored
 

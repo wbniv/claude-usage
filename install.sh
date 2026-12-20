@@ -35,6 +35,8 @@ usage() {
 
 uninstall() {
     echo "Uninstalling Claude Usage..."
+    systemctl --user disable --now claude-usage-homeboard.service 2>/dev/null || true
+    rm -f "$SYSTEMD_DIR/claude-usage-homeboard.service" "$HOME/.local/bin/claude-usage-homeboard"
     systemctl --user stop claude-usage-fetch.service 2>/dev/null || true
     systemctl --user disable claude-usage-fetch.service 2>/dev/null || true
     rm -f "$SYSTEMD_DIR/claude-usage-fetch.service"
@@ -53,6 +55,7 @@ uninstall() {
     rm -rf "$SERVER_DIR"
     rm -rf "$XDG_CONFIG_HOME/claude-usage"
     rm -rf "$XDG_CACHE_HOME/claude-usage"
+    rm -f "$XDG_DATA_HOME/applications/claude-usage-homeboard.desktop"
     rm -f "$XDG_DATA_HOME/applications/claude-usage.desktop"
     # Pass-17 I-1: generate-icon.py emits at 48/64/96/128/256 (commit da6a2ac).
     # Glob over all of them so the source-install uninstall matches MANUAL.md's
@@ -222,6 +225,7 @@ chmod +x "$SERVER_DIR/usage-server.py" "$SERVER_DIR/generate-icon.py"
 cp "$REPO_DIR/scripts/claude-usage-status.py" "$SERVER_DIR/claude-usage-status"
 chmod +x "$SERVER_DIR/claude-usage-status"
 mkdir -p "$HOME/.local/bin"
+install -m 755 "$REPO_DIR/scripts/claude-usage-homeboard.py" "$HOME/.local/bin/claude-usage-homeboard"
 ln -sf "$SERVER_DIR/claude-usage-status" "$HOME/.local/bin/claude-usage-status"
 echo "  ✓ Usage server installed"
 echo "  ✓ Diagnostics installed — run 'claude-usage-status' to check service health"
@@ -284,6 +288,7 @@ python3 "$SERVER_DIR/generate-icon.py" 2>/dev/null || true
 
 # 4. Systemd service
 mkdir -p "$SYSTEMD_DIR"
+cp "$REPO_DIR/systemd/claude-usage-homeboard.service" "$SYSTEMD_DIR/"
 cp "$REPO_DIR/systemd/claude-usage-fetch.service" "$SYSTEMD_DIR/"
 systemctl --user daemon-reload
 # Clear any failed/auto-restart state from a previous broken version so the
@@ -296,10 +301,14 @@ systemctl --user enable claude-usage-fetch.service
 # running unit, leaving upgraded users on stale code — the same running ≠ disk
 # drift class as pass-14's V-2, one step further along the deploy pipeline.
 systemctl --user restart claude-usage-fetch.service
+# Refresh an active sender only. Never opt anyone in during setup or upgrades.
+systemctl --user try-restart claude-usage-homeboard.service
 echo "  ✓ Systemd service enabled and (re)started"
 
 # 5. Dock launcher entry
 mkdir -p "$XDG_DATA_HOME/applications"
+sed "s|/usr/bin/claude-usage-homeboard|$HOME/.local/bin/claude-usage-homeboard|" \
+    "$REPO_DIR/desktop/launcher/claude-usage-homeboard.desktop" > "$XDG_DATA_HOME/applications/claude-usage-homeboard.desktop"
 sed "s|%HOME%|$HOME|g" "$REPO_DIR/desktop/launcher/claude-usage.desktop" \
     > "$XDG_DATA_HOME/applications/claude-usage.desktop"
 update-desktop-database "$XDG_DATA_HOME/applications/" 2>/dev/null || true

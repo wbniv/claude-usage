@@ -10,6 +10,11 @@ set -euo pipefail
 # Shipped binaries
 test -x /usr/bin/claude-usage-setup
 test -x /usr/bin/claude-usage-status
+test -x /usr/bin/claude-usage-homeboard
+test -f /usr/share/applications/claude-usage-homeboard.desktop
+printf '\n' | claude-usage-homeboard --setup
+claude-usage-homeboard --help | grep -q -- '--login'
+grep -Fxq 'ExecStart=/usr/bin/claude-usage-homeboard' /usr/lib/systemd/user/claude-usage-homeboard.service
 # Shipped server
 test -f /usr/share/claude-usage/generate-icon.py
 test -f /usr/share/claude-usage/usage-server.py

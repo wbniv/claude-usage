@@ -5,7 +5,8 @@
 // check_scraper_parity(), section-anchor strings (PL-3) via check_anchor_strings().
 
 export function isHydrated(textContent) {
-  return /\d+\s*%\s*used/i.test(textContent);
+  return /\d+\s*%\s*used/i.test(textContent) ||
+    (/Your usage/i.test(textContent) && /This week\b[\s\S]*?\d+\s*%/i.test(textContent));
 }
 
 // Parse "Resets in X hr Y min" / "Resets in X min" / "Resets Tue 5:00 PM"
@@ -20,9 +21,10 @@ export function parseResetMinutes(reset) {
   if (m) return Math.min(parseInt(m[1], 10) * 60 + parseInt(m[2], 10), 60 * 24 * 31);
   m = reset.match(/[Rr]esets? in (\d+) min/);
   if (m) return Math.min(parseInt(m[1], 10), 60 * 24 * 31);
-  m = reset.match(/[Rr]esets? (\w{3}) (\d+):(\d+) (AM|PM)/);
+  m = reset.match(/[Rr]esets? (Sun(?:day)?|Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?)\s+(\d+):(\d+)\s+(AM|PM)/);
   if (m) {
-    const [, day, hStr, mnStr, ap] = m;
+    const [, weekday, hStr, mnStr, ap] = m;
+    const day = weekday.slice(0, 3);
     let h = parseInt(hStr, 10), mn = parseInt(mnStr, 10);
     if (h < 1 || h > 12 || mn < 0 || mn > 59) return null;
     if (ap === 'PM' && h !== 12) h += 12;
@@ -57,6 +59,28 @@ export function doScrape(textContent, extraToggleChecked = false) {
   for (const line of lines) {
     const pm = line.match(/^(?:Plan:\s*)?((?:Max|Ultra)(?:\s*\([^)]+\))?|Pro|Free|Team|Enterprise)$/);
     if (pm && line.length < 40) { plan = pm[1]; break; }
+  }
+
+  // The Usage dialog shows bare percentages, with a separate day marker.
+  const heading = lines.findLastIndex(l => /^Your usage(?:\s+(?:Max|Pro|Free|Team|Enterprise|Ultra))?$/i.test(l));
+  if (heading >= 0) {
+    const labels = new Map([['This week', 'All models'], ['Current session', 'Current session'],
+      ['Fable', 'Fable'], ['Sonnet only', 'Sonnet only'], ['Opus', 'Opus']]);
+    // Read each row independently. The day marker and percent can span several nodes.
+    const rows = lines.slice(heading + 1).join('\n')
+      .split(/^(?:Limit resets|Usage credits|Additional features|Extra usage)\b/im)[0]
+      .split(/(?=^(?:This week|Current session|Fable|Sonnet only|Opus)\b)/m);
+    for (const row of rows) {
+      const title = row.match(/^(This week|Current session|Fable|Sonnet only|Opus)\b/);
+      if (!title) continue;
+      const label = labels.get(title[1]);
+      const values = [...row.matchAll(/(?:^|\s)(100|\d{1,2})\s*%(?=\s|$)/g)];
+      if (values.length !== 1 || meters.some(m => m.label === label)) continue;
+      const stamp = row.match(/\bResets?\s+(?:[a-z]+,?\s+\d{1,2}:\d{2}\s+[AP]M|in\s+(?:\d+ hr\s+)?\d+ min)/i);
+      const reset = stamp ? stamp[0].replace(',', '').replace(/\s+/g, ' ') : null;
+      meters.push({label, pct: Number(values[0][1]), reset});
+    }
+    return {meters, plan, _timestamp: Math.floor(Date.now() / 1000)};
   }
 
   // ── Section 1: Plan usage limits ─────────────────────────────────

@@ -441,3 +441,14 @@ describe('Plan-specific weekly limits', () => {
     assert.deepEqual(meters, [{label: 'All models', pct: 41, reset: null}]);
   });
 });
+
+it('waits for the weekly row and handles a day marker split across nodes', () => {
+  const partial = 'Your usage\nMax\nCurrent session\nPaused until your week resets\n0%\nThis week\nResets Tuesday 1:00 PM';
+  assert.equal(isHydrated(partial), false);
+  const full = partial + '\nNow:\nday 6 of 7\n100\n%\nLimit resets\nFable reset · 2\nUsage credits\n70%';
+  assert.equal(isHydrated(full), true);
+  assert.deepEqual(doScrape(full).meters, [
+    {label:'Current session', pct:0, reset:null},
+    {label:'All models', pct:100, reset:'Resets Tuesday 1:00 PM'},
+  ]);
+});

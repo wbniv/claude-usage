@@ -41,6 +41,8 @@ systemctl --user enable claude-usage-fetch.service
 # running unit, leaving upgraded users on stale code — the same running ≠ disk
 # drift class as pass-14's V-2, one step further along the deploy pipeline.
 systemctl --user restart claude-usage-fetch.service
+# Refresh an active sender only. Never opt anyone in during setup or upgrades.
+systemctl --user try-restart claude-usage-homeboard.service
 echo "  ✓ Service enabled and (re)started"
 
 # 3. GNOME extension — enable via D-Bus if shell knows about it, else add UUID

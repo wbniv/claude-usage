@@ -1,4 +1,9 @@
 const USAGE_URL = 'https://claude.ai/settings/usage';
+const DIALOG_URL = 'https://claude.ai/new#settings/usage';
+function usagePage(url) {
+  return typeof url === 'string' && (url.split(/[?#]/)[0] === USAGE_URL ||
+    url === DIALOG_URL);
+}
 const STATUS_URL   = 'https://status.claude.com/api/v2/summary.json';
 const INTERVAL_MINUTES = 7;
 const AUTO_DEBOUNCE_MS = 30_000;
@@ -392,9 +397,10 @@ function parseResetMinutes(reset) {
   if (m) return Math.min(parseInt(m[1], 10) * 60 + parseInt(m[2], 10), 60 * 24 * 31);
   m = reset.match(/[Rr]esets? in (\d+) min/);
   if (m) return Math.min(parseInt(m[1], 10), 60 * 24 * 31);
-  m = reset.match(/[Rr]esets? (\w{3}) (\d+):(\d+) (AM|PM)/);
+  m = reset.match(/[Rr]esets? (Sun(?:day)?|Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?)\s+(\d+):(\d+)\s+(AM|PM)/);
   if (m) {
-    const [, day, hStr, mnStr, ap] = m;
+    const [, weekday, hStr, mnStr, ap] = m;
+    const day = weekday.slice(0, 3);
     let h = parseInt(hStr, 10), mn = parseInt(mnStr, 10);
     if (h < 1 || h > 12 || mn < 0 || mn > 59) return null;
     if (ap === 'PM' && h !== 12) h += 12;
@@ -426,18 +432,30 @@ async function scrapeAndPost(tabId) {
     // Returns a Promise so executeScript waits for React hydration before
     // scraping. MutationObserver resolves as soon as a "% used" text node
     // appears; a 30 s deadline fires the scrape unconditionally as a fallback.
-    func: () => new Promise(resolve => {
+    args: [USAGE_URL, DIALOG_URL],
+    func: (pageUrl, dialogUrl) => new Promise(resolve => {
+      function usageText() {
+        if (location.href === dialogUrl) {
+          const dialog = document.querySelector('[role="dialog"]') || document.body;
+          const text = dialog.innerText;
+          const start = text.lastIndexOf('Your usage');
+          return start < 0 ? '' : text.slice(start);
+        }
+        return location.origin + location.pathname === pageUrl ? document.body.innerText : '';
+      }
       function isHydrated() {
         // SC-2 (pass-15 §6): match the predicate to the consumer. textContent
         // sees hidden DOM + <script>/<style> bodies; innerText is layout-aware
         // and matches what doScrape actually reads. Using textContent here
         // could resolve hydration against hidden React placeholder text while
         // doScrape then returns zero meters from the still-empty rendered DOM.
-        return /\d+\s*%\s*used/i.test(document.body.innerText);
+        const textContent = usageText();
+        return /\d+\s*%\s*used/i.test(textContent) ||
+          (/Your usage/i.test(textContent) && /This week\b[\s\S]*?\d+\s*%/i.test(textContent));
       }
 
       function doScrape() {
-        const body = document.body.innerText;
+        const body = usageText();
         const lines = body.split('\n').map(l => l.trim()).filter(l => l.length > 0);
         const meters = [];
         let plan = null;
@@ -447,6 +465,28 @@ async function scrapeAndPost(tabId) {
         for (const line of lines) {
           const pm = line.match(/^(?:Plan:\s*)?((?:Max|Ultra)(?:\s*\([^)]+\))?|Pro|Free|Team|Enterprise)$/);
           if (pm && line.length < 40) { plan = pm[1]; break; }
+        }
+
+        // The Usage dialog shows bare percentages, with a separate day marker.
+        const heading = lines.findLastIndex(l => /^Your usage(?:\s+(?:Max|Pro|Free|Team|Enterprise|Ultra))?$/i.test(l));
+        if (heading >= 0) {
+          const labels = new Map([['This week', 'All models'], ['Current session', 'Current session'],
+            ['Fable', 'Fable'], ['Sonnet only', 'Sonnet only'], ['Opus', 'Opus']]);
+          // Read each row independently. The day marker and percent can span several nodes.
+          const rows = lines.slice(heading + 1).join('\n')
+            .split(/^(?:Limit resets|Usage credits|Additional features|Extra usage)\b/im)[0]
+            .split(/(?=^(?:This week|Current session|Fable|Sonnet only|Opus)\b)/m);
+          for (const row of rows) {
+            const title = row.match(/^(This week|Current session|Fable|Sonnet only|Opus)\b/);
+            if (!title) continue;
+            const label = labels.get(title[1]);
+            const values = [...row.matchAll(/(?:^|\s)(100|\d{1,2})\s*%(?=\s|$)/g)];
+            if (values.length !== 1 || meters.some(m => m.label === label)) continue;
+            const stamp = row.match(/\bResets?\s+(?:[a-z]+,?\s+\d{1,2}:\d{2}\s+[AP]M|in\s+(?:\d+ hr\s+)?\d+ min)/i);
+            const reset = stamp ? stamp[0].replace(',', '').replace(/\s+/g, ' ') : null;
+            meters.push({label, pct: Number(values[0][1]), reset});
+          }
+          return {meters, plan, _timestamp: Math.floor(Date.now() / 1000)};
         }
 
         // ── Section 1: Plan usage limits ─────────────────────────────────
@@ -522,7 +562,7 @@ async function scrapeAndPost(tabId) {
         // L-2 (pass-17, tightened pass-18 PF-1): anchor on `\d+\s*%\s*used`
         // — the actual meter pattern — not bare `\d+%`. Avoids false
         // positives from marketing copy, footers, and login interstitials.
-        const text = document.body.innerText;
+        const text = usageText();
         const _parse_failure = (meters.length === 0 && /\d+\s*%\s*used/i.test(text))
             ? 'locale_or_layout' : null;
         return {
@@ -714,9 +754,9 @@ async function fetchUsage() {
     // Fall through to a background tab if no candidate is fully loaded.
     let scrapeTabId = null;
     try {
-      const candidates = await chrome.tabs.query({ url: 'https://claude.ai/settings/usage*' });
+      const candidates = await chrome.tabs.query({ url: ['https://claude.ai/settings/usage*', 'https://claude.ai/new*'] });
       const reusable = candidates.find(t =>
-        t.status === 'complete' && (t.url || '').split(/[?#]/)[0] === USAGE_URL);
+        t.status === 'complete' && usagePage(t.url));
       if (reusable) scrapeTabId = reusable.id;
     } catch (e) {
       if (!_tabQueryWarned) {
@@ -828,7 +868,7 @@ async function fetchUsage() {
 //   (c) fetchUsage checks ONLY `_fetching`, never `_evaluating` — that's
 //       what eliminates AS-1's alarm starvation during ineligible fires.
 async function _autoScrapeIfEligible(tabId, url) {
-  if (url.split(/[?#]/, 1)[0] !== USAGE_URL) return;
+  if (!usagePage(url)) return;
   if (_evaluating || _fetching) return;
   _evaluating = true;
   try {
@@ -863,6 +903,11 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 chrome.webNavigation.onHistoryStateUpdated.addListener(
   async ({ tabId, url }) => { await _autoScrapeIfEligible(tabId, url); },
   { url: [{ hostEquals: 'claude.ai' }] }
+);
+
+chrome.webNavigation.onReferenceFragmentUpdated?.addListener(
+  async ({tabId, url}) => { await _autoScrapeIfEligible(tabId, url); },
+  {url: [{hostEquals: 'claude.ai'}]}
 );
 
 // Auto-scrape when an already-loaded Usage tab gets focused — covers the

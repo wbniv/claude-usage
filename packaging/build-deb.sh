@@ -85,6 +85,12 @@ sed 's|%h/.local/share/claude-usage|/usr/share/claude-usage|g' \
     "$REPO_DIR/systemd/claude-usage-fetch.service" \
     > "$PKG/usr/lib/systemd/user/claude-usage-fetch.service"
 
+sed 's|%h/.local/bin/|/usr/bin/|g' "$REPO_DIR/systemd/claude-usage-homeboard.service" \
+    > "$PKG/usr/lib/systemd/user/claude-usage-homeboard.service"
+install -m 755 "$REPO_DIR/scripts/claude-usage-homeboard.py" "$PKG/usr/bin/claude-usage-homeboard"
+
+cp "$REPO_DIR/desktop/launcher/claude-usage-homeboard.desktop" "$PKG/usr/share/applications/"
+
 # System .desktop (static icon — setup script installs user-level dynamic one)
 cat > "$PKG/usr/share/applications/claude-usage.desktop" <<'EOF'
 [Desktop Entry]
@@ -103,7 +109,7 @@ EOF
 # so the dock looks consistent before any usage data has been fetched.
 # Falls back to the raw star PNG if cairo/PIL aren't on the build host.
 BAKED_ICON="$BUILD_DIR/claude-usage-baseline.png"
-if python3 "$REPO_DIR/server/generate-icon.py" --baseline "$BAKED_ICON" 2>/dev/null \
+if XDG_DATA_HOME="$PKG/usr/share" python3 -B "$PKG/usr/share/claude-usage/generate-icon.py" --baseline "$BAKED_ICON" 2>/dev/null \
    && [[ -s "$BAKED_ICON" ]]; then
     cp "$BAKED_ICON" "$PKG/usr/share/pixmaps/claude-usage.png"
     cp "$BAKED_ICON" "$PKG/usr/share/icons/hicolor/64x64/apps/claude-usage.png"

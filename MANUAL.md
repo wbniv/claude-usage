@@ -190,6 +190,14 @@ behaviour is identical.
 
 ---
 
+## Optional Homeboard TV sharing on Linux
+
+With Homeboard 0.1.390 or later, choose **Connect computer** on the Claude usage card. On the computer open **Claude Usage — Connect Homeboard** from the applications menu. Enter the TV address once to enable sharing at login. Type **STOP** in the same tool to disable it. Alternatively, run `claude-usage-homeboard --pair 192.168.1.20 --login` once, replacing the example IP with your TV address. Only pair on a trusted home network. The first connection establishes trust. The display returns to Home when readings arrive. There is no browser extension configuration for sharing.
+
+The optional systemd user service remembers one display, reconnects when Homeboard returns and starts at login. Omit `--login` to run in the foreground. Use `claude-usage-homeboard --login` later to enable startup, or `--host NEW_ADDRESS --login` if the same TV moved. The source installer and Debian setup refresh an active service without enabling it for new users. A package upgrade retains your pairing outside the installation directory.
+
+Anyone looking at the screen can see your limits. Before switching accounts, run `claude-usage-homeboard --forget` to disable startup and erase the saved destination. Choose **Stop sharing** on the TV to forget the sender. See [privacy](PRIVACY.md).
+
 ## After every login
 
 Nothing to do. Everything starts automatically:
