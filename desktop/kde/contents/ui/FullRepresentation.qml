@@ -11,9 +11,61 @@ ColumnLayout {
     width: implicitWidth
     implicitWidth: Kirigami.Units.gridUnit * 18
 
+    // What is wrong and the one thing that fixes it
+    Rectangle {
+        Layout.fillWidth: true
+        visible: !!root.trouble
+        implicitHeight: advice.implicitHeight + 2 * Kirigami.Units.largeSpacing
+        radius: 4
+        color: "transparent"
+        border.color: root.trouble && root.trouble.calm ? "#a9b8c6" : Kirigami.Theme.neutralTextColor
+        ColumnLayout {
+            id: advice
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
+            PlasmaComponents3.Label {
+                Layout.fillWidth: true
+                text: root.trouble ? root.trouble.title : ""
+                textFormat: Text.PlainText
+                font.bold: true
+                wrapMode: Text.WordWrap
+            }
+            PlasmaComponents3.Label {
+                Layout.fillWidth: true
+                text: root.trouble ? root.trouble.detail : ""
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+            }
+            PlasmaComponents3.Button {
+                visible: !!(root.trouble && root.trouble.button)
+                text: root.trouble ? root.trouble.button : ""
+                onClicked: root.fix()
+            }
+        }
+    }
+
+    // The links a reading travels through. When all is well only a broken TV link shows.
+    Repeater {
+        model: root.trouble ? root.trouble.links
+             : root.health && root.health.links ? root.health.links.filter(l => l.state === "bad") : []
+        RowLayout {
+            readonly property var link: modelData
+            Layout.fillHeight: false
+            Layout.fillWidth: true
+            PlasmaComponents3.Label {
+                text: ({ok: "✓", bad: "!"})[link.state] || "–"
+                color: link.state === "ok" ? Kirigami.Theme.positiveTextColor
+                     : link.state === "bad" ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
+                Layout.preferredWidth: Kirigami.Units.gridUnit
+            }
+            PlasmaComponents3.Label { text: link.name; textFormat: Text.PlainText; Layout.fillWidth: true }
+            PlasmaComponents3.Label { text: link.text; textFormat: Text.PlainText; opacity: 0.8 }
+        }
+    }
+
     // Status bar
     PlasmaComponents3.Label {
         id: statusLabel
+        visible: !root.trouble
         Layout.fillWidth: true
         text: {
             if (!root.usageData) return "No data — waiting for Chrome extension"
@@ -36,13 +88,14 @@ ColumnLayout {
         wrapMode: Text.WordWrap
     }
 
-    Kirigami.Separator { Layout.fillWidth: true }
+    Kirigami.Separator { Layout.fillWidth: true; visible: !root.trouble }
 
-    // Meter rows
+    // Meter rows. Old numbers are not shown: the five-hour limit may have reset since.
     Repeater {
-        model: root.usageData ? root.usageData.meters : []
+        model: root.usageData && !root.trouble ? root.usageData.meters : []
 
         MeterRow {
+            Layout.fillHeight: false
             Layout.fillWidth: true
             meter: modelData
             meterColor: root.pacingColor(modelData,
@@ -61,8 +114,9 @@ ColumnLayout {
 
     // Panel metric selector
     ColumnLayout {
+        Layout.fillHeight: false
         spacing: 2
-        visible: root.usageData && root.usageData.meters && root.usageData.meters.length > 1
+        visible: !root.trouble && root.usageData && root.usageData.meters && root.usageData.meters.length > 1
 
         PlasmaComponents3.Label {
             text: "Panel metric"
@@ -92,4 +146,7 @@ ColumnLayout {
         onLinkActivated: link => Qt.openUrlExternally(link)
         linkColor: Kirigami.Theme.linkColor
     }
+
+    // Spare height goes below, not between the rows.
+    Item { Layout.fillHeight: true }
 }

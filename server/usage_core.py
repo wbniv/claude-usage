@@ -191,6 +191,8 @@ def derive_tier(data):
         return 'broken'
     # DT-1 (pass-18): isinstance guard before the comparison so a pre-existing
     # corrupt cache (`"5" >= 2`) can't raise TypeError on every render.
+    if data.get('_problem') == 'signed_out':
+        return 'broken'
     sfc = data.get('_scrape_fail_count')
     if isinstance(sfc, int) and not isinstance(sfc, bool) and sfc >= 2:
         return 'broken'

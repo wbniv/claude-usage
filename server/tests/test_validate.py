@@ -523,3 +523,21 @@ def test_full_scrape_still_evicts_renamed_labels():
     assert 'AnotherOld' not in pl, "stale label should be evicted on full scrape"
     assert 'NewName' in pl and pl['NewName'] == 100
     assert 'OtherNew' in pl and pl['OtherNew'] == 200
+
+
+def test_problem_belongs_to_the_last_check_only():
+    now = int(time.time())
+    first = _do_post({'_scrape_fail_count': 1, '_problem': 'signed_out', '_checked': 5, '_problem_since': 5},
+                     {'_timestamp': now-900, '_parse_failure': 'locale_or_layout'})
+    assert first['_problem'] == 'signed_out' and first['_checked'] >= now and first['_problem_since'] >= now
+    assert '_parse_failure' not in first
+    again = _do_post({'_scrape_fail_count': 2, '_problem': 'signed_out'}, {**first, '_problem_since': now-420})
+    assert again['_problem_since'] == now-420
+    other = _do_post({'_scrape_fail_count': 3, '_problem': 'page_changed'}, {**again})
+    assert other['_problem_since'] >= now
+    fixed = _do_post({'_scrape_fail_count': 0, '_timestamp': now, 'meters': [{'label': 'All models', 'pct': 1}]}, other)
+    assert '_problem' not in fixed and '_problem_since' not in fixed
+
+
+def test_unknown_problem_is_dropped():
+    assert '_problem' not in _do_post({'_scrape_fail_count': 1, '_problem': 'https://claude.ai/login?x'})

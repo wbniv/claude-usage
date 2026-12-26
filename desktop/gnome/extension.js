@@ -17,6 +17,7 @@ import {DEFAULTS as SCHEMA_DEFAULTS} from './_defaults.js';
 
 const CACHE_DIR          = GLib.get_user_cache_dir() + '/claude-usage';
 const CACHE_FILE         = CACHE_DIR + '/usage.json';
+const HEALTH_FILE        = CACHE_DIR + '/health.json';
 const NOTIF_TS_FILE      = CACHE_DIR + '/notif-ts';
 const NOTIF_CRIT_TS_FILE = CACHE_DIR + '/notif-crit-ts';
 const USAGE_URL          = 'https://claude.ai/settings/usage';
@@ -101,6 +102,25 @@ function fmtCountdown(mins) {
 function bar(pct, width = 10) {
     const filled = Math.max(0, Math.min(width, Math.round((pct / 100) * width)));
     return '█'.repeat(filled) + '░'.repeat(width - filled);
+}
+
+// The background service writes one verdict for every surface (server/usage_health.py).
+// Null when all is well. If the file is old, the service itself has stopped.
+const COLLECTOR_DOWN = {
+    code: 'collector_down', panel: 'Start', title: 'Start Claude Usage',
+    detail: 'Its background service has stopped.', button: 'Start', calm: false,
+    links: [{name: 'Claude Usage', state: 'bad', text: 'Not running'}],
+};
+
+function readTrouble() {
+    try {
+        const [ok, bytes] = GLib.file_get_contents(HEALTH_FILE);
+        const health = ok ? JSON.parse(new TextDecoder().decode(bytes)) : null;
+        if (!health || Date.now() / 1000 - health.at > 180) return COLLECTOR_DOWN;
+        return health.code ? health : null;
+    } catch (_) {
+        return COLLECTOR_DOWN;
+    }
 }
 
 function fmtAge(min) {
@@ -330,7 +350,13 @@ class ClaudeIndicator extends PanelMenu.Button {
         // Anthropic-reported outage. Mirrors the working "Open Usage Page" item.
         this._statusItem = new PopupMenu.PopupMenuItem('Loading…');
         this._statusItem.connect('activate', () => {
-            Gio.AppInfo.launch_default_for_uri(STATUS_URL, null);
+            if (this._trouble) {
+                // One place knows how to fix each problem.
+                GLib.spawn_command_line_async(
+                    `sh -c 'PATH="$HOME/.local/bin:$PATH" claude-usage-status --fix'`);
+            } else {
+                Gio.AppInfo.launch_default_for_uri(STATUS_URL, null);
+            }
             this.menu.close();
         });
         this._statusItem.reactive = false;   // default: plain status label, no link
@@ -475,6 +501,7 @@ class ClaudeIndicator extends PanelMenu.Button {
         const s = this._settings;
         const fontSize = s.get_uint('panel-font-size');
         const labelGap = s.get_uint('panel-label-spacing');
+        const trouble = this._trouble = readTrouble();
         // Live update: settings 'changed' fires _updateDisplay so a slider
         // tweak in prefs flows through without an extension reload.
         this._icon.set_icon_size(s.get_uint('panel-icon-size'));
@@ -482,7 +509,8 @@ class ClaudeIndicator extends PanelMenu.Button {
         if (!d || !d.meters || d.meters.length === 0) {
             this._label.set_text('--');
             this._label.set_style(`font-size: ${fontSize}px; margin-start: ${labelGap}px;`);
-            this._statusItem.label.set_text('No data yet');
+            this._statusItem.label.set_text(trouble ? `${trouble.title}\n${trouble.detail}` : 'No data yet');
+            this._statusItem.reactive = !!trouble?.button;
             this._metersSection.removeAll();
             return;
         }
@@ -532,7 +560,9 @@ class ClaudeIndicator extends PanelMenu.Button {
         } else {
             this._label.set_text(`${pct}%`);
         }
-        this._label.set_style(`font-size: ${fontSize}px; margin-start: ${labelGap}px; color: ${labelColor};`);
+        // Old numbers would look current, so the action takes their place.
+        if (trouble) this._label.set_text(trouble.panel);
+        this._label.set_style(`font-size: ${fontSize}px; margin-start: ${labelGap}px; color: ${trouble ? panelNorm : labelColor};`);
 
         // Flash management: blink the panel label when any meter enters critical.
         // Stops when the popup is opened (user has seen it), resets when pacing clears.
@@ -577,21 +607,17 @@ class ClaudeIndicator extends PanelMenu.Button {
         //   stale  — age > 15 min
         //   normal — otherwise
         const astat = d._anthropic_status || {};
-        const sfc   = d._scrape_fail_count || 0;
         let tier = 'normal';
         let reason = null;
-        if (astat.indicator && astat.indicator !== 'none') {
+        if (trouble) {
+            tier = 'broken';
+            reason = `${trouble.title}\n${trouble.detail}`;
+        } else if (astat.indicator && astat.indicator !== 'none') {
             tier = 'broken';
             reason = `⚠ Anthropic reports: ${astat.description || astat.indicator}`;
         } else if (astat.claude_ai_component_status && astat.claude_ai_component_status !== 'operational') {
             tier = 'broken';
             reason = `⚠ claude.ai status: ${astat.claude_ai_component_status}`;
-        } else if (sfc >= 2) {
-            tier = 'broken';
-            reason = `⚠ ${sfc} scrape attempts failed · run claude-usage-status`;
-        } else if (age !== null && age > 20) {
-            tier = 'broken';
-            reason = `⚠ No data in ${fmtAge(age)} · run claude-usage-status`;
         } else if (age !== null && age > 15) {
             // 15 min ≈ one full Chrome alarm cycle (7 min) plus jitter. Tighter
             // thresholds produce spurious "No update" toasts when MV3 dormancy
@@ -615,16 +641,16 @@ class ClaudeIndicator extends PanelMenu.Button {
         // Make _statusItem a clickable link only when Anthropic itself reports
         // a problem — scrape-failure and age-timeout broken cases are local
         // issues where status.claude.com wouldn't have relevant information.
-        const wantLink = tier === 'broken' &&
+        const wantLink = !trouble && tier === 'broken' &&
             ((astat.indicator && astat.indicator !== 'none') ||
              (astat.claude_ai_component_status && astat.claude_ai_component_status !== 'operational'));
         // Append ↗ when the row is a link so it's visually distinct from plain status text.
         this._statusItem.label.set_text(
-            (reason || `${plan}${ageStr}`) + (wantLink ? ' ↗' : ''));
+            (reason || `${plan}${ageStr}`) + (wantLink ? ' ↗' : trouble?.button ? `\n${trouble.button} ↗` : ''));
         // Gate link behaviour: reactive only during an Anthropic-reported outage.
         // The activate handler is connected once at construction; it can only fire
         // while the row is reactive. Idempotent — safe to set every update.
-        this._statusItem.reactive = wantLink;
+        this._statusItem.reactive = wantLink || !!trouble?.button;
 
         // Tier transition: notify on entry to stale/broken, spawn dock-icon
         // regen with the new tier. Recovery to normal also regens so the
@@ -636,7 +662,8 @@ class ClaudeIndicator extends PanelMenu.Button {
             // Only toast on broken — stale's icon-ghosting is already a visible
             // signal and a toast on top of every MV3-jitter-induced stale tick
             // adds noise without info. All transitions still regen the dock icon.
-            if (tier === 'broken') {
+            // The background service announces its own problems, once each.
+            if (tier === 'broken' && !trouble) {
                 const now = Date.now();
                 if (now - (this._lastNotifyTs || 0) > 5 * 60 * 1000) {
                     // DIFF-1 (2026-05-30 review): getSystemSource() and the
@@ -677,7 +704,7 @@ class ClaudeIndicator extends PanelMenu.Button {
                     try { GLib.file_set_contents(NOTIF_TS_FILE, String(now)); } catch (_) {}
                 }
                 this._spawnIconRegen(tier);
-            } else if (tier === 'stale') {
+            } else if (tier === 'broken' || tier === 'stale') {
                 this._spawnIconRegen(tier);
             } else if (this._lastTier === 'stale' || this._lastTier === 'broken') {
                 this._spawnIconRegen('normal');
@@ -699,7 +726,7 @@ class ClaudeIndicator extends PanelMenu.Button {
         // and recreated all PopupMenuItems even while the user was reading —
         // causing visible flicker and lost hover state.
         const _menuFp = JSON.stringify({
-            ts: d._timestamp, tier, barWidth, popupSize, rawFont,
+            ts: d._timestamp, tier, trouble, barWidth, popupSize, rawFont,
             popupNorm, popupWarn, popupCrit, tWarn, tCrit,
             primary: primary?.label ?? '',
             meterKey: d.meters.map(m =>
@@ -712,6 +739,15 @@ class ClaudeIndicator extends PanelMenu.Button {
         this._lastMenuFp = _menuFp;
         // Popup: separator widget before extra section
         this._metersSection.removeAll();
+        if (trouble) {
+            for (const link of trouble.links) {
+                const mark = {ok: '✓', bad: '!'}[link.state] ?? '–';
+                const item = new PopupMenu.PopupMenuItem(`${mark}  ${link.name}: ${link.text}`, {reactive: false});
+                item.label.set_style(style);
+                this._metersSection.addMenuItem(item);
+            }
+            return;
+        }
         let sawExtra = false;
         const cfg = {tWarn, tCrit, popupNorm, popupWarn, popupCrit};
         for (const row of rows) {

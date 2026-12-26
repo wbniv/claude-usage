@@ -4,6 +4,17 @@ function usagePage(url) {
   return typeof url === 'string' && (url.split(/[?#]/)[0] === USAGE_URL ||
     url === DIALOG_URL);
 }
+// Why a check found no numbers. The local server turns this into advice. Only
+// the code leaves the browser, never the address. getFrame reads the tab's
+// address with the webNavigation permission we already have, and only after a
+// failed check, so ordinary browsing is never looked at.
+async function failureReason(tabId, otherwise) {
+  try {
+    const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 });
+    if (/^https:\/\/claude\.ai\/(login|logout)([/?#]|$)/.test(frame?.url || '')) return 'signed_out';
+  } catch (_) {}
+  return otherwise;
+}
 const STATUS_URL   = 'https://status.claude.com/api/v2/summary.json';
 const INTERVAL_MINUTES = 7;
 const AUTO_DEBOUNCE_MS = 30_000;
@@ -151,6 +162,9 @@ async function setActionStatus(kind, meterCount, errorMsg) {
     // triage tool instead.
     title = `Claude Usage: ⚠ no meters scraped at ${stamp}\n`
           + `Run claude-usage-status for diagnosis`;
+  } else if (kind === 'signed-out') {
+    title = `Claude Usage: ⚠ signed out of Claude at ${stamp}\n`
+          + `Sign in at claude.ai and the readings come back`;
   } else if (kind === 'rejected') {
     title = `Claude Usage: ⚠ local server rejected payload (${cap(errorMsg)}) at ${stamp}\n`
           + `Check: journalctl --user-unit=claude-usage-fetch.service`;
@@ -608,6 +622,7 @@ async function scrapeAndPost(tabId) {
     const fails = (await getFailCount()) + 1;
     await setFailCount(fails);
     const partial = {
+      _problem: await failureReason(tabId, 'page_changed'),
       _scrape_fail_count: fails,
       _anthropic_status: anthropic_status,
       _ext_version: EXT_VERSION,
@@ -626,7 +641,7 @@ async function scrapeAndPost(tabId) {
     // OT-1 (pass-18): empty-meters path — tell the user the scrape ran
     // but found nothing parseable. Distinguishes from the success path's
     // "OK · N meters" so the hover triage isn't misleading.
-    await setActionStatus('partial');
+    await setActionStatus(partial._problem === 'signed_out' ? 'signed-out' : 'partial');
     return;
   }
 
@@ -685,6 +700,8 @@ async function fetchUsage() {
   if (_fetching) return;
   _fetching = true;
   let createdTab = null;
+  let scrapeTabId = null;
+  let loaded = false;
   // Outer try/finally wraps the *entire* body so a throw from any await
   // (storage.get, tabs.query, tabs.create, scripting.executeScript, ...)
   // still resets _fetching. Inner try/catches handle graceful degradation
@@ -752,7 +769,6 @@ async function fetchUsage() {
     // round trip entirely (the slowest part of a scrape cycle). executeScript
     // runs in an isolated world, so the user's tab is read, not modified.
     // Fall through to a background tab if no candidate is fully loaded.
-    let scrapeTabId = null;
     try {
       const candidates = await chrome.tabs.query({ url: ['https://claude.ai/settings/usage*', 'https://claude.ai/new*'] });
       const reusable = candidates.find(t =>
@@ -819,6 +835,7 @@ async function fetchUsage() {
       });
     }
 
+    loaded = true;
     await scrapeAndPost(scrapeTabId);
   } catch (err) {
     console.error('Claude Usage fetch failed:', err.message);
@@ -832,6 +849,7 @@ async function fetchUsage() {
       // Always include _anthropic_status (may be null) so the server clears
       // any stale outage flag from a prior cycle.
       const partial = {
+        _problem: await failureReason(scrapeTabId, loaded ? 'page_changed' : 'page_unreachable'),
         _scrape_fail_count: fails,
         _anthropic_status: anthropic_status,
         _ext_version: EXT_VERSION,
@@ -839,7 +857,8 @@ async function fetchUsage() {
       console.warn('Claude Usage: reporting error to local server');
       await postUpdate(partial);
       // OT-1 (pass-18): scrape itself threw — surface the cause + count.
-      await setActionStatus('scrape-failed', null, String(err?.message ?? err));
+      if (partial._problem === 'signed_out') await setActionStatus('signed-out');
+      else await setActionStatus('scrape-failed', null, String(err?.message ?? err));
     } catch (_) {}
   } finally {
     if (createdTab) {

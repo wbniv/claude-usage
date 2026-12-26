@@ -49,6 +49,8 @@ cp "$REPO_DIR/desktop/macos/prefs.py"                "$BUILD/"
 # Shared server modules: importable twins (usage_core/tooltip/schema_defaults)
 # + usage-server.py (loaded via importlib at runtime) + the gschema XML.
 cp "$REPO_DIR/server/usage_core.py" \
+   "$REPO_DIR/server/usage_health.py" \
+   "$REPO_DIR/server/usage_notify.py" \
    "$REPO_DIR/server/tooltip.py" \
    "$REPO_DIR/server/schema_defaults.py" \
    "$REPO_DIR/server/usage-server.py" \
@@ -100,6 +102,7 @@ setup(
     data_files=[
         ('', ['studio.indri.claude-usage.plist']),
         ('server', ['server/usage_core.py', 'server/tooltip.py',
+                    'server/usage_health.py', 'server/usage_notify.py',
                     'server/schema_defaults.py', 'server/usage-server.py']),
         ('server/schemas', ['server/schemas/org.indri.claude-usage.gschema.xml']),
         ('icons', ['icons/claude-22.png', 'icons/claude-22-red.png', 'icons/claude-64.png']),

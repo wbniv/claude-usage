@@ -18,9 +18,9 @@ page Anthropic serves you.
 | Component | Reads | Writes | Trust assumption |
 |-----------|-------|--------|------------------|
 | Browser extension (MV3, Chrome/Firefox) | `claude.ai/settings/usage` page DOM (in your browser profile) | localhost ports 7331-7340 | Runs in your browser profile; sees only what your browser profile already sees. |
-| Local HTTP server (`usage-server.py`) | POSTs from the browser ext over 127.0.0.1 | `~/.cache/claude-usage/usage.json` (mode 0600), `~/.local/share/applications/claude-usage.desktop`, `~/.local/share/icons/hicolor/<size>/apps/claude-usage.png` | Runs under your UID. Bound to 127.0.0.1 only. |
-| GNOME extension | The cache JSON file | GNOME panel widgets only | Runs inside gnome-shell under your UID. |
-| KDE plasmoid | The cache JSON file | KDE panel widgets only | Runs inside plasmashell under your UID. |
+| Local HTTP server (`usage-server.py`) | POSTs from the browser ext over 127.0.0.1 | `~/.cache/claude-usage/usage.json` and `health.json` (mode 0600), `~/.local/share/applications/claude-usage.desktop`, `~/.local/share/icons/hicolor/<size>/apps/claude-usage.png` | Runs under your UID. Bound to 127.0.0.1 only. |
+| GNOME extension | The two cache files | GNOME panel widgets only | Runs inside gnome-shell under your UID. |
+| KDE plasmoid | The two cache files | KDE panel widgets only | Runs inside plasmashell under your UID. |
 
 ### In scope
 

@@ -11,6 +11,27 @@ PlasmoidItem {
     property int activeMeterIndex: 0
     property int nowTick: 0
 
+    // The verdict the background service writes (server/usage_health.py). Null
+    // when all is well. If the file is old, the service itself has stopped.
+    property var health: null
+    readonly property var collectorDown: ({
+        code: "collector_down", panel: "Start", title: "Start Claude Usage",
+        detail: "Its background service has stopped.", button: "Start", calm: false,
+        links: [{name: "Claude Usage", state: "bad", text: "Not running"}]
+    })
+    readonly property var trouble: {
+        var _ = nowTick
+        if (!healthRead) return null
+        if (!health || Date.now() / 1000 - health.at > 180) return collectorDown
+        return health.code ? health : null
+    }
+    property bool healthRead: false
+
+    // One place knows how to fix each problem: claude-usage-status --fix.
+    function fix() {
+        writer.connectSource('PATH="$HOME/.local/bin:$PATH" claude-usage-status --fix')
+    }
+
     // Read usage.json via the executable engine, NOT XMLHttpRequest: a file://
     // XHR never reaches readyState DONE inside the Plasma 6 plasmoid QML
     // sandbox (verified live on Plasma 6 / Qt 6.8 — it hangs at readyState 1),
@@ -22,6 +43,11 @@ PlasmoidItem {
         onNewData: (source, data) => {
             disconnectSource(source)   // one-shot per poll
             const out = (data && data["stdout"] ? data["stdout"] : "").trim()
+            if (source.indexOf("/health.json'") >= 0) {
+                try { health = out ? JSON.parse(out) : null } catch (e) { health = null }
+                healthRead = true
+                return
+            }
             if (!out) return
             try {
                 usageData = JSON.parse(out)
@@ -173,13 +199,14 @@ PlasmoidItem {
         const path = base + "/claude-usage/usage.json"
         // Single-quote the path for the shell; cache paths never contain quotes.
         reader.connectSource("cat '" + path + "' 2>/dev/null")
+        reader.connectSource("cat '" + base + "/claude-usage/health.json' 2>/dev/null")
     }
 
     compactRepresentation: CompactRepresentation { }
     fullRepresentation: FullRepresentation { }
 
     Timer {
-        interval: 30000
+        interval: root.trouble && root.trouble.code === "collector_down" ? 5000 : 30000  // after login the service needs a moment
         repeat: true
         running: true
         onTriggered: { root.loadData(); root.nowTick++ }

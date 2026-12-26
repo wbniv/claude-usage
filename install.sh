@@ -138,35 +138,40 @@ fi
 
 echo "Installing Claude Usage..."
 
-# 0. Python dependencies (pycairo, pillow — used by the dock icon generator).
+# 0. Python dependencies (pycairo, pillow — used by the dock icon generator; PyGObject — notifications).
 # Per-distro package names differ; detect the host's package manager and use
 # the matching ones, or print actionable instructions and abort.
-_need_cairo=0; _need_pil=0
+_need_cairo=0; _need_pil=0; _need_gi=0
 python3 -c "import cairo" 2>/dev/null || _need_cairo=1
 python3 -c "import PIL"   2>/dev/null || _need_pil=1
-if [ $_need_cairo -eq 1 ] || [ $_need_pil -eq 1 ]; then
+python3 -c "from gi.repository import Gio" 2>/dev/null || _need_gi=1
+if [ $_need_cairo -eq 1 ] || [ $_need_pil -eq 1 ] || [ $_need_gi -eq 1 ]; then
     if command -v apt-get >/dev/null; then
         _pkgs=()
         [ $_need_cairo -eq 1 ] && _pkgs+=(python3-cairo)
         [ $_need_pil -eq 1 ]   && _pkgs+=(python3-pil)
+        [ $_need_gi -eq 1 ]    && _pkgs+=(python3-gi)
         echo "  Installing Python dependencies via apt: ${_pkgs[*]}"
         sudo apt-get install -y "${_pkgs[@]}"
     elif command -v dnf >/dev/null; then
         _pkgs=()
         [ $_need_cairo -eq 1 ] && _pkgs+=(python3-cairo)
         [ $_need_pil -eq 1 ]   && _pkgs+=(python3-pillow)
+        [ $_need_gi -eq 1 ]    && _pkgs+=(python3-gobject-base)
         echo "  Installing Python dependencies via dnf: ${_pkgs[*]}"
         sudo dnf install -y "${_pkgs[@]}"
     elif command -v pacman >/dev/null; then
         _pkgs=()
         [ $_need_cairo -eq 1 ] && _pkgs+=(python-cairo)
         [ $_need_pil -eq 1 ]   && _pkgs+=(python-pillow)
+        [ $_need_gi -eq 1 ]    && _pkgs+=(python-gobject)
         echo "  Installing Python dependencies via pacman: ${_pkgs[*]}"
         sudo pacman -S --noconfirm "${_pkgs[@]}"
     else
-        echo "  ✗ Unknown package manager — install the Python pycairo and pillow bindings manually:" >&2
+        echo "  ✗ Unknown package manager — install these Python packages manually:" >&2
         [ $_need_cairo -eq 1 ] && echo "      pycairo  (Debian/Ubuntu: python3-cairo · Fedora: python3-cairo · Arch: python-cairo)" >&2
         [ $_need_pil -eq 1 ]   && echo "      pillow   (Debian/Ubuntu: python3-pil · Fedora: python3-pillow · Arch: python-pillow)" >&2
+        [ $_need_gi -eq 1 ]    && echo "      PyGObject (Debian/Ubuntu: python3-gi · Fedora: python3-gobject-base · Arch: python-gobject)" >&2
         exit 1
     fi
 fi
@@ -205,6 +210,7 @@ fi  # end KDE/GNOME branch
 # and are left alone.
 rm -rf "$SERVER_DIR/usage-server.py" "$SERVER_DIR/generate-icon.py" "$SERVER_DIR/tooltip.py" \
        "$SERVER_DIR/schema_defaults.py" "$SERVER_DIR/usage_core.py" \
+       "$SERVER_DIR/usage_health.py" "$SERVER_DIR/usage_notify.py" \
        "$SERVER_DIR/claude-usage-status" "$SERVER_DIR/chrome-extension"
 mkdir -p "$SERVER_DIR"
 cp "$REPO_DIR/server/usage-server.py" "$SERVER_DIR/"
@@ -216,6 +222,8 @@ cp "$REPO_DIR/server/schema_defaults.py" "$SERVER_DIR/"
 # usage_core.py — shared pacing/color/tier math imported by generate-icon.py
 # (and the macOS menu-bar app). Must ship or generate-icon.py fails to import.
 cp "$REPO_DIR/server/usage_core.py" "$SERVER_DIR/"
+# The shared verdict on what broke, and the notification that announces it.
+cp "$REPO_DIR/server/usage_health.py" "$REPO_DIR/server/usage_notify.py" "$SERVER_DIR/"
 # schema_defaults.py parses the gschema XML at import time; copy a sibling
 # `schemas/` so the installed module can find it. Same idea as build-deb.sh.
 mkdir -p "$SERVER_DIR/schemas"

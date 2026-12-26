@@ -177,6 +177,42 @@ describe('background.js — scrape edge cases (DIFF-2, DIFF-3)', () => {
   });
 });
 
+describe('background.js — says why a check found nothing', () => {
+  const check = async (url, options = {}) => {
+    const { context } = makeContext({ scrapeMeters: [], ...options });
+    const posts = [];
+    const send = context.fetch;
+    context.fetch = async (to, init) => {
+      if (String(to).includes('/update')) posts.push(JSON.parse(init.body));
+      return send(to, init);
+    };
+    context.chrome.webNavigation.getFrame = async () => (url ? { url } : null);
+    await (options.navError ? context.fetchUsage() : context.scrapeAndPost(1));
+    return posts.at(-1);
+  };
+
+  it('reports the sign-in and sign-out pages, and only the code', async () => {
+    for (const url of ['https://claude.ai/login?from=logout&reauth=1&returnTo=%2Fsettings%2Fusage',
+                       'https://claude.ai/logout?involuntary=1', 'https://claude.ai/login']) {
+      const post = await check(url);
+      assert.equal(post._problem, 'signed_out');
+      assert.equal(JSON.stringify(post).includes('claude.ai/'), false);
+    }
+  });
+
+  it('tells a changed page from one that never opened', async () => {
+    assert.equal((await check('https://claude.ai/settings/usage'))._problem, 'page_changed');
+    assert.equal((await check('https://claude.ai/loginhelp'))._problem, 'page_changed');
+    assert.equal((await check(null, { navError: true }))._problem, 'page_unreachable');
+  });
+
+  it('sends no problem with a good reading', async () => {
+    const post = await check('https://claude.ai/settings/usage',
+      { scrapeMeters: [{ pct: 5, label: 'Current session' }] });
+    assert.equal('_problem' in post, false);
+  });
+});
+
 it('the injected scraper reads Fable and All models independently', async () => {
   const {context} = makeContext();
   context.location ??= new URL('https://claude.ai/settings/usage');

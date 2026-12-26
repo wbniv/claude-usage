@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents3
+import org.kde.kirigami as Kirigami
 
 RowLayout {
     id: compactRoot
@@ -32,13 +33,30 @@ RowLayout {
         fillMode: Image.PreserveAspectFit
 
         // Fall back to a text "C" if icon file absent
-        visible: status === Image.Ready
+        visible: status === Image.Ready && !root.trouble
     }
     PlasmaComponents3.Label {
-        visible: icon.status !== Image.Ready
+        visible: icon.status !== Image.Ready && !root.trouble
         text: "C"
         font.bold: true
         Layout.alignment: Qt.AlignVCenter
+    }
+
+    // Old numbers would look current, so the action takes their place.
+    Rectangle {
+        visible: !!root.trouble
+        Layout.preferredWidth: icon.px
+        Layout.preferredHeight: icon.px
+        Layout.alignment: Qt.AlignVCenter
+        radius: width / 2
+        color: root.trouble && root.trouble.calm ? "#a9b8c6" : "#ffdc80"
+        PlasmaComponents3.Label {
+            anchors.centerIn: parent
+            text: "!"
+            color: "#14202b"
+            font.bold: true
+            font.pixelSize: Math.round(parent.height * 0.75)
+        }
     }
 
     PlasmaComponents3.Label {
@@ -46,6 +64,7 @@ RowLayout {
         Layout.alignment: Qt.AlignVCenter
         text: {
             var _ = root.nowTick  // force re-eval on each 30 s tick
+            if (root.trouble) return root.trouble.panel
             const maxed = root.maxedMeter()
             if (maxed !== null) {
                 const rem = root.liveRemaining(maxed)
@@ -54,7 +73,7 @@ RowLayout {
             const m = root.currentMeter()
             return m ? Math.round(m.pct) + "%" : "—"
         }
-        color: root.pacingColor(root.currentMeter(),
+        color: root.trouble ? Kirigami.Theme.textColor : root.pacingColor(root.currentMeter(),
                                 Plasmoid.configuration.panelColorNormal,
                                 Plasmoid.configuration.panelColorWarning,
                                 Plasmoid.configuration.panelColorCritical)

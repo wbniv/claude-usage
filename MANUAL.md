@@ -37,7 +37,7 @@ With extra usage enabled on your account, a second section appears:
 
 <img src="docs/tooltip-screenshot.png" width="495">
 
-Reset times show a countdown (`⏱h:mm`) when less than 12 h away, or a day + time otherwise. The tooltip names each recognized model and includes zero readings.
+Reset times show a countdown (`⏱h:mm`) when less than 12 h away, or a day + time otherwise. The tooltip names each recognized model and includes zero readings.
 
 The icon regenerates automatically on each data fetch.
 
@@ -48,8 +48,8 @@ The panel and dock icons change color when the data is suspect or Claude is havi
 | State | Trigger | Panel icon | Dock icon | Popup status |
 |-------|---------|------------|-----------|--------------|
 | **Normal** | Fresh data, no errors | Anthropic orange + percentage colors | Orange tile · colored rings | normal meter list |
-| **Stale** | No fresh data in 15 min (~2 missed fetches) | Ghosted, 40% opacity | Greyscale tile · grey rings | `🕐 No update in N min` |
-| **Broken** | One of: <br/>· No fresh data in 20 min (~3 missed)<br/>· 2+ consecutive scrape failures (claude.ai returned an error, login expired, page changed)<br/>· Anthropic's status page (`status.claude.com`) reports an incident on the `claude.ai` component | Red-tinted | Orange tile · solid red rings | `⚠ <reason>` — names the cause |
+| **Stale** | No fresh data in 15 min (~2 missed fetches) | Ghosted, 40% opacity | Greyscale tile · grey rings | `🕐 No update in N min` |
+| **Broken** | One of: <br/>· No fresh data in 20 min (~3 missed)<br/>· 2+ consecutive scrape failures (claude.ai returned an error, login expired, page changed)<br/>· Anthropic's status page (`status.claude.com`) reports an incident on the `claude.ai` component | Red-tinted | Orange tile · solid red rings | `⚠ <reason>` — names the cause |
 
 The Chrome extension polls Anthropic's public status page on every cycle and surfaces the incident text (e.g. *"Anthropic reports: Minor Service Outage"*) in the popup so you don't need to alt-tab to find out whether it's your laptop or theirs.
 
@@ -192,9 +192,14 @@ behaviour is identical.
 
 ## Optional Homeboard TV sharing on Linux
 
-With Homeboard 0.1.390 or later, choose **Connect computer** on the Claude usage card. On the computer open **Claude Usage — Connect Homeboard** from the applications menu. Enter the TV address once to enable sharing at login. Type **STOP** in the same tool to disable it. Alternatively, run `claude-usage-homeboard --pair 192.168.1.20 --login` once, replacing the example IP with your TV address. Only pair on a trusted home network. The first connection establishes trust. The display returns to Home when readings arrive. There is no browser extension configuration for sharing. Pairing needs a reading from the last 20 minutes. If the browser is signed out of Claude, the tool says so and stops. Sign in at [claude.ai/settings/usage](https://claude.ai/settings/usage), then pair again.
+1. On the TV, open the **Claude usage** card and choose **Connect computer**. It shows an address and counts down two minutes.
+2. On the computer, open **Claude Usage — Connect Homeboard** from the applications menu and enter that address. Or run `claude-usage-homeboard --pair 192.168.1.20`, with your TV's address.
 
-The optional systemd user service remembers one display, reconnects when Homeboard returns and starts at login. Omit `--login` to run in the foreground. Use `claude-usage-homeboard --login` later to enable startup, or `--host NEW_ADDRESS --login` if the same TV moved. The source installer and Debian setup refresh an active service without enabling it for new users. A package upgrade retains your pairing outside the installation directory.
+The TV returns to Home with the readings on it. Sharing continues in the background, also after you close the terminal, and starts at every login. Pair on a trusted home network only, because the first connection establishes trust.
+
+Pairing needs a current reading and checks the address first. When something is wrong it says which part and what to do, and changes nothing. `claude-usage-homeboard --help` lists the rest: `--host NEW_ADDRESS` when the same TV has moved, `--foreground` to watch it in a terminal, and `--forget`. In the applications-menu tool, **STOP** does the same as `--forget`.
+
+While something is wrong, the TV names the problem instead of showing old numbers. That needs Homeboard 0.1.485 or later. An older one shows working readings as before, and refuses the connection while there is a problem.
 
 Anyone looking at the screen can see your limits. Before switching accounts, run `claude-usage-homeboard --forget` to disable startup and erase the saved destination. Choose **Stop sharing** on the TV to forget the sender. See [privacy](PRIVACY.md).
 
@@ -213,14 +218,14 @@ Nothing to do. Everything starts automatically:
 
 ## Day-to-day use
 
-**Data updates every 7 minutes** — the Chrome extension scrapes `claude.ai/settings/usage` and writes `~/.cache/claude-usage/usage.json`. If you already have that page open in a tab, it reads from there; otherwise it opens a temporary background tab. The panel indicator updates immediately when the file changes.
+**Data updates every 7 minutes** — the Chrome extension scrapes `claude.ai/settings/usage` and writes `~/.cache/claude-usage/usage.json`. If you already have that page open in a tab, it reads from there; otherwise it opens a temporary background tab. The panel indicator updates immediately when the file changes.
 
-**When a meter hits 100%**, the panel label switches from the static percentage to a live countdown: `⏱H:MM` (hours:minutes to reset), ticking down every minute. If multiple meters are maxed, the soonest-resetting one drives the label. The extension also shifts to an aggressive ~1-min re-scrape cadence starting ~1 min before the predicted reset, polling every minute until it confirms the window rolled over, then returns to the normal 7-min cadence. Because reset times have only minute resolution, the panel typically reflects the new lower percentage within 1–2 minutes of the actual reset.
+**When a meter hits 100%**, the panel label switches from the static percentage to a live countdown: `⏱H:MM` (hours:minutes to reset), ticking down every minute. If multiple meters are maxed, the soonest-resetting one drives the label. The extension also shifts to an aggressive ~1-min re-scrape cadence starting ~1 min before the predicted reset, polling every minute until it confirms the window rolled over, then returns to the normal 7-min cadence. Because reset times have only minute resolution, the panel typically reflects the new lower percentage within 1–2 minutes of the actual reset.
 
 **Force an immediate refresh** — two ways:
 
 - **Click the Claude Usage Tracker icon in the Chrome toolbar.** Opens a fresh background tab, scrapes, closes the tab. Background to the user.
-- **Open `claude.ai/settings/usage` in any normal tab** (via the popup's "Open Usage Page" item, a bookmark, the address bar, anything). The extension auto-scrapes the page once it finishes loading and stays out of your way — the tab isn't touched, it's just read. Debounced to one auto-scrape per 30 s so a page reload or a second tab doesn't double-fire.
+- **Open `claude.ai/settings/usage` in any normal tab** (via the popup's "Open Usage Page" item, a bookmark, the address bar, anything). The extension auto-scrapes the page once it finishes loading and stays out of your way — the tab isn't touched, it's just read. Debounced to one auto-scrape per 30 s so a page reload or a second tab doesn't double-fire.
 
 **Check the raw data:**
 
@@ -235,7 +240,18 @@ cat ~/.cache/claude-usage/port      # which local port the server bound (7331-73
 claude-usage-status
 ```
 
-Reports service health, cache freshness, meter breakdown, and extension state in one command.
+Shows the whole chain from claude.ai to the panel and the TV, and names the first part that does not work, since when, and what to do. `--fix` does that step where it can: it opens the sign-in page, or starts the service. `--json` prints the same for scripts. The exit code is 0 only when everything works.
+
+| It says | What happened | What to do |
+|---|---|---|
+| Signed out | The browser is signed out of claude.ai | Sign in at [claude.ai/settings/usage](https://claude.ai/settings/usage) |
+| Browser closed | No check for 15 minutes | Open the browser that has the extension |
+| No connection | The usage page did not load twice in a row | Check the internet connection |
+| Page changed | The page loads, but the numbers cannot be read | Update Claude Usage |
+| Claude is down | Claude's status page reports a problem | Nothing. The readings come back by themselves |
+| Not running | The background service has stopped | `claude-usage-status --fix` |
+
+On Linux the background service also shows one desktop notification for each problem, whether or not the widget is on a panel. It goes away by itself when the readings return.
 
 ---
 

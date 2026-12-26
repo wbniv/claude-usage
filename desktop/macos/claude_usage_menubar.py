@@ -43,6 +43,7 @@ for _cand in _server_dirs:
         break
 
 import usage_core
+import usage_health
 import tooltip
 import statusbar_image
 import prefs
@@ -314,6 +315,10 @@ class ClaudeUsageController(NSObject):
             label_text = f' {pct}%'
 
         tier, reason, want_link = self._deriveTier(d)
+        trouble = usage_health.verdict(d)
+        if trouble['code']:
+            label_text = ' ' + trouble['panel']
+            label_color = cfg['panelNorm']
         button.setImage_(statusbar_image.status_image(tier))
         button.setAttributedTitle_(self._attr(label_text, label_color, self._labelFont()))
 
@@ -333,7 +338,10 @@ class ClaudeUsageController(NSObject):
         from usage_core.derive_tier; the time-based stale/broken thresholds are
         the frontend's job (mirror extension.js lines ~569-595)."""
         astat = d.get('_anthropic_status') or {}
-        sfc = d.get('_scrape_fail_count') or 0
+        trouble = usage_health.verdict(d)
+        self._fixUrl = trouble['url'] or STATUS_URL
+        if trouble['code']:
+            return 'broken', f"{trouble['title']}. {trouble['detail']}", bool(trouble['url'])
         age = None
         if d.get('_timestamp'):
             age = max(0, round((time.time() - d['_timestamp']) / 60))
@@ -342,10 +350,6 @@ class ClaudeUsageController(NSObject):
         comp = astat.get('claude_ai_component_status')
         if comp and comp != 'operational':
             return 'broken', f'⚠ claude.ai status: {comp}', True
-        if isinstance(sfc, int) and not isinstance(sfc, bool) and sfc >= 2:
-            return 'broken', f'⚠ {sfc} scrape attempts failed · run claude-usage-status', False
-        if age is not None and age > 20:
-            return 'broken', f'⚠ No data in {fmt_age(age)} · run claude-usage-status', False
         if age is not None and age > 15:
             return 'stale', f'🕐 No update in {fmt_age(age)}', False
         return 'normal', None, False
@@ -380,7 +384,8 @@ class ClaudeUsageController(NSObject):
 
         ts = d.get('_timestamp')
         font = self._popupFont(cfg)
-        vis = meters
+        # Old numbers would look current.
+        vis = [] if usage_health.verdict(d)['code'] else meters
         max_label = max((len(m.get('label') or '') for m in vis), default=0)
         max_col2 = max([4] + [
             len(f"{m['count']}/{m['total']}" if m.get('count') is not None and m.get('total') is not None
@@ -459,7 +464,7 @@ class ClaudeUsageController(NSObject):
     @objc.python_method
     def _menuFingerprint(self, d, cfg, tier, primary, meters):
         return json.dumps({
-            'ts': d.get('_timestamp'), 'tier': tier, 'bw': cfg['barWidth'],
+            'ts': d.get('_timestamp'), 'tier': tier, 'trouble': usage_health.verdict(d)['code'], 'bw': cfg['barWidth'],
             'norm': cfg['popupNorm'], 'warn': cfg['popupWarn'], 'crit': cfg['popupCrit'],
             'tWarn': cfg['tWarn'], 'tCrit': cfg['tCrit'],
             'primary': (primary or {}).get('label', ''),
@@ -570,7 +575,7 @@ class ClaudeUsageController(NSObject):
         NSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(USAGE_URL))
 
     def openStatus_(self, _sender):
-        NSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(STATUS_URL))
+        NSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(getattr(self, '_fixUrl', None) or STATUS_URL))
 
     # ── NSMenu delegate: stop flashing once the user is looking ──
     def menuWillOpen_(self, _menu):

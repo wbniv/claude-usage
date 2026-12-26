@@ -19,6 +19,11 @@ tasks:
     cmds:
       - node --test chrome-extension/test/scraper.test.js chrome-extension/test/background-load.test.js chrome-extension/test/background-runtime.test.js chrome-extension/test/firefox-compat.test.js chrome-extension/test/usage-api.test.js
 
+  test-browser:
+    desc: Run the real extension in Chromium against a local stand-in for claude.ai (needs PLAYWRIGHT=path/to/playwright)
+    cmds:
+      - node chrome-extension/test/browser/run.cjs
+
   test-validate:
     desc: Run server-side validator pytest suite (input contract for usage-server.py)
     cmds:

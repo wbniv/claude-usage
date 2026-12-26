@@ -1,8 +1,8 @@
 Package: claude-usage
-Version: 0.11.33
+Version: 0.11.34
 Architecture: all
 Maintainer: Will Norris <will@biohack.net>
-Depends: python3 (>= 3.8), python3-cairo, python3-pil, systemd
+Depends: python3 (>= 3.8), python3-cairo, python3-gi, python3-pil, systemd
 Recommends: gnome-shell (>= 45) | plasma-desktop, google-chrome-stable | chromium-browser
 Description: Claude.ai usage indicator for GNOME and KDE Plasma
  Shows Claude.ai weekly usage percentage in the GNOME or KDE Plasma panel

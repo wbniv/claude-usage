@@ -5,6 +5,8 @@ import json, os, signal, subprocess, sys, threading, time
 from pathlib import Path
 
 import tooltip
+import usage_health
+import usage_notify
 
 _CACHE_HOME = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
 _DATA_HOME  = Path(os.environ.get('XDG_DATA_HOME')  or Path.home() / '.local' / 'share')
@@ -89,6 +91,8 @@ _VALID_TOP_KEYS = frozenset({
     '_ext_version', '_ext_version_mismatch',
     '_period_lengths',
     '_schema',
+    '_problem',                           # why the last check failed: usage_health.REPORTED
+    '_problem_since', '_checked',         # written here, never taken from a POST
     '_buffered_at',                       # written by Chrome ext during offline-buffer flush
     '_parse_failure',                     # L-2 (pass-17): scraper distinguishes
                                           # locale/layout failure from "no data"
@@ -400,6 +404,17 @@ class Handler(BaseHTTPRequestHandler):
                 # first POST after this fix lands.
                 prev = {k: v for k, v in prev.items() if k in _VALID_TOP_KEYS}
                 body = {k: v for k, v in body.items() if k in _VALID_TOP_KEYS}
+                # The reason belongs to this check only: never inherit an old one.
+                for key in ('_problem_since', '_checked'):
+                    body.pop(key, None)
+                if body.get('_problem') not in usage_health.REPORTED:
+                    body.pop('_problem', None)
+                was = prev.pop('_problem', None)
+                since = prev.pop('_problem_since', None)
+                prev.pop('_parse_failure', None)
+                body['_checked'] = int(time.time())
+                if body.get('_problem'):
+                    body['_problem_since'] = since if was == body['_problem'] and since else body['_checked']
 
                 # ACC-1 (pass-26): capture whether the INCOMING request carries a
                 # timestamp and its meter count BEFORE the merge. After
@@ -481,6 +496,9 @@ class Handler(BaseHTTPRequestHandler):
                 os.chmod(tmp, 0o600)
                 tmp.replace(OUTPUT)
                 print(f"Saved {len(body.get('meters', []))} meters → {OUTPUT}", flush=True)
+                if REPORTER:
+                    REPORTER.update(time.time())
+                    CHECKED.set()
                 if GENERATE_ICON and _SPAWN_ICON:
                     # stderr inherits from the server (→ systemd journal under
                     # claude-usage-fetch.service) so generate-icon.py crashes
@@ -534,6 +552,21 @@ def _tooltip_tick():
                 )
         except Exception as e:
             print(f"tooltip tick: {e}", file=sys.stderr, flush=True)
+
+
+# Set in serve_forever, so importing this file never shows a notification.
+REPORTER = None
+CHECKED = threading.Event()    # a check arrived: say so now, not at the next tick
+
+
+def _health_tick():
+    while True:
+        try:
+            REPORTER.tick(time.time())
+        except Exception as e:
+            print(f"health: {e}", file=sys.stderr, flush=True)
+        CHECKED.wait(30)
+        CHECKED.clear()
 
 
 def _bind():
@@ -669,6 +702,9 @@ def serve_forever():
         subprocess.Popen([sys.executable, str(GENERATE_ICON)],
                          stdout=subprocess.DEVNULL)
     threading.Thread(target=_tooltip_tick, daemon=True).start()
+    global REPORTER
+    REPORTER = usage_notify.Reporter(OUTPUT)
+    threading.Thread(target=_health_tick, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

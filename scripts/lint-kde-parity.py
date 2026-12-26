@@ -54,7 +54,7 @@ MAIN_QML = KDE / 'contents' / 'ui' / 'main.qml'
 TOP_FIELDS = {
     'meters', 'plan', '_timestamp', 'timestamp', '_anthropic_status',
     '_period_lengths', '_scrape_fail_count', '_ext_version', '_parse_failure',
-    '_schema', '_ext_version_mismatch', '_buffered_at',
+    '_schema', '_ext_version_mismatch', '_buffered_at', '_problem', '_problem_since', '_checked',
 }
 METER_FIELDS = {
     'pct', 'label', 'reset', 'reset_minutes', 'count', 'total', 'spent', 'balance',
@@ -277,11 +277,21 @@ def check_package_structure():
     return []
 
 
+def check_collector_down_words():
+    """The panels word this one themselves, because the service that would say it is down."""
+    sys.path.insert(0, str(REPO / 'server'))
+    import usage_health
+    panel, title, _, detail, button, _ = usage_health.WORDS['collector_down']
+    return [f'{f.relative_to(REPO)}: missing {word!r} from usage_health.WORDS'
+            for f in (MAIN_QML, EXTENSION_JS) for word in (panel, title, detail, button)
+            if f"'{word}'" not in f.read_text() and f'"{word}"' not in f.read_text()]
+
+
 def main():
     errs = []
     for fn in (check_standardpaths_import, check_usage_fields, check_config_parity,
                check_range_parity, check_pacing_floor_parity, check_url_parity,
-               check_config_idiom, check_package_structure):
+               check_config_idiom, check_package_structure, check_collector_down_words):
         errs.extend(fn())
     if errs:
         for e in errs:
