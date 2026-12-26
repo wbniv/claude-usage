@@ -125,6 +125,34 @@ class Sharing(unittest.TestCase):
             service.assert_called_with("disable", "--now")
             self.assertFalse(pairing.exists())
 
+    def test_pairing_stops_at_once_when_the_collector_is_signed_out(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sender, "share") as share:
+            cache = Path(tmp)/"usage.json"
+            args = Mock(forget=False, login=False, pair="192.168.1.1", host=None, warning=70, critical=90, cache=cache)
+            now = sender.time.time()
+            for observed, failures in ((now-37*3600, 313), (now-21*60, 0), (now, 2)):
+                cache.write_text(json.dumps({"_timestamp": observed, "_scrape_fail_count": failures, "meters": []}))
+                with self.assertRaises(SystemExit) as stopped:
+                    sender.run(args, Path(tmp)/"pair.json")
+                self.assertIn("sign in", str(stopped.exception.code))
+            share.assert_not_called()
+            cache.write_text(json.dumps({"_timestamp": now, "_scrape_fail_count": 0, "meters": []}))
+            self.assertIsNone(sender.silence(cache))
+
+    def test_pairing_stops_the_login_sender_before_connecting(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sender.subprocess, "run") as command:
+            cache = Path(tmp)/"usage.json"
+            cache.write_text(json.dumps({"_timestamp": sender.time.time(), "meters": []}))
+            args = Mock(forget=False, login=True, pair="192.168.1.1", host=None, warning=70, critical=90,
+                        cache=Path.home()/".cache/claude-usage/usage.json")
+
+            def connect(*_):
+                self.assertEqual(command.call_args.args[0], ["systemctl", "--user", "stop", sender.UNIT])
+
+            with patch.object(sender, "silence", return_value=None), patch.object(sender, "share", side_effect=connect):
+                sender.run(args, Path(tmp)/"pair.json")
+            command.assert_called_once()
+
     def test_no_read_before_acceptance(self):
         with patch.object(socket, "create_connection"), patch.object(ssl, "SSLContext") as tls:
             cache = Mock()

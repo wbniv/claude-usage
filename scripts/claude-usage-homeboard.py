@@ -143,6 +143,16 @@ def share(host, cache, warning, critical, pairing, saved, login=False):
                 pass
 
 
+def silence(cache):
+    """Why the display would show no numbers, or None while the collector is working."""
+    data = json.loads(cache.read_text(encoding="utf-8"))
+    if time.time()-data["_timestamp"] < 20*60 and data.get("_scrape_fail_count", 0) < 2:
+        return None
+    since = time.strftime("%Y-%m-%d %H:%M", time.localtime(data["_timestamp"]))
+    return (f"No new Claude usage since {since}. Open https://claude.ai/settings/usage in the browser that has the "
+            "Claude Usage extension and sign in if it asks.")
+
+
 def run(args, pairing=PAIRING):
     if args.forget:
         service("disable", "--now")
@@ -155,6 +165,11 @@ def run(args, pairing=PAIRING):
     saved = {}
     if args.pair:
         host = local_address(args.pair)
+        problem = silence(args.cache)
+        if problem:
+            sys.exit(problem + " Then pair again.")
+        # A running login sender would answer the TV first, with the pairing being replaced.
+        subprocess.run(["systemctl", "--user", "stop", UNIT], check=False, stderr=subprocess.DEVNULL)
         print("Choose Connect computer on this TV. Pair only on a trusted network.")
         deadline = time.monotonic()+120
     else:
@@ -168,6 +183,9 @@ def run(args, pairing=PAIRING):
             service("enable")
             service("restart")
             return
+        problem = silence(args.cache)
+        if problem:
+            print(problem, flush=True)
     print("Waiting for Homeboard. Stop before switching accounts.", flush=True)
     delay = 1
     while True:
