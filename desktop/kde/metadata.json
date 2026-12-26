@@ -15,5 +15,6 @@
         "Version": "1",
         "Website": "https://github.com/wbniv/claude-usage"
     },
+    "KPackageStructure": "Plasma/Applet",
     "X-Plasma-API-Minimum-Version": "6.0"
 }

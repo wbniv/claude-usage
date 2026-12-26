@@ -24,6 +24,8 @@ never emits. These checks guard exactly those failure modes.
    main.xml (<min>/<max>) and the gschema (<range>), the bounds must
    match. Keys that omit the range in main.xml (the size fields, whose
    bounds are delegated to the QML SpinBoxes) are out of scope.         [KDE-5]
+7. package structure — metadata.json must say it is a Plasma applet, or Plasma
+   does not list it under Add Widgets.
 
 This is a regex-based DRIFT/parity guard, not a QML validator: it can be fooled
 by reformatting or by a phantom field read through a differently-named variable
@@ -34,6 +36,7 @@ docs/plans/2026-05-30-code-review-fixes.md, "Test coverage & gaps".
 
 Exits 0 on success, 1 on any failure.
 """
+import json
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -267,11 +270,18 @@ def check_config_idiom():
     return errs
 
 
+def check_package_structure():
+    """Without this line Plasma leaves the widget out of Add Widgets, so nobody can add it (2026-12-26)."""
+    if json.loads((KDE / 'metadata.json').read_text()).get('KPackageStructure') != 'Plasma/Applet':
+        return ['desktop/kde/metadata.json: KPackageStructure must be "Plasma/Applet"']
+    return []
+
+
 def main():
     errs = []
     for fn in (check_standardpaths_import, check_usage_fields, check_config_parity,
                check_range_parity, check_pacing_floor_parity, check_url_parity,
-               check_config_idiom):
+               check_config_idiom, check_package_structure):
         errs.extend(fn())
     if errs:
         for e in errs:
